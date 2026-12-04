@@ -319,7 +319,7 @@ death_sprite_frames = ExtResource("6_qwwbc")
 blood_pool_scene = ExtResource("11_ug12j")
 blood_pool_offset = Vector2(0, 6)
 death_pool_scene = ExtResource("13_g3ayg")
-death_pool_offset = Vector2(0, 17)
+death_pool_offset = Vector2(0, 11)
 tail_piece_texture = ExtResource("11_pumro")
 tail_piece_rotation_degrees = 15.0
 
@@ -387,7 +387,7 @@ death_sprite_frames = ExtResource("6_qwwbc")
 blood_pool_scene = ExtResource("11_ug12j")
 blood_pool_offset = Vector2(0, 6)
 death_pool_scene = ExtResource("13_g3ayg")
-death_pool_offset = Vector2(0, 17)
+death_pool_offset = Vector2(0, 11)
 tail_piece_texture = ExtResource("11_pumro")
 tail_piece_rotation_degrees = 15.0
 

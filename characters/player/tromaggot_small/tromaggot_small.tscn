@@ -17,6 +17,9 @@ script/source = "extends CharacterBody2D
 @export_group(\"Pushing\")
 @export var push_strength: float = 0.4   # Anteil der eigenen Geschwindigkeit, mit der geschoben wird
 
+@onready var collision_corpse: CollisionShape2D = get_node_or_null(\"CollisionShape2D_corpse\") as CollisionShape2D
+@export var corpse_flat_tolerance_degrees: float = 4.0   # so nah an 0° bzw. 180° gilt der Körper als \"flach\"
+
 @export var tail_drop_knockback_multiplier: float = 1.5   # Stoßfaktor, wenn der Schwanz abfällt
 var pending_knockback_multiplier: float = 1.0
 
@@ -66,12 +69,20 @@ var death_anim_finished: bool = false
 var is_death_pushed: bool = false
 
 @export_group(\"Corpse Knockback\")
-@export var corpse_knockback_strength: float = 110.0      # Stoß, wenn ein Toter gebissen wird
-@export var corpse_spin_degrees_per_second: float = 360.0 # Startdrehung in Stoßrichtung
-@export var corpse_spin_decay_degrees: float = 720.0      # wie schnell die Drehung ausläuft (Grad/s²)
+@export var corpse_knockback_strength: float = 80.0      # Stoß, wenn ein Toter gebissen wird
+@export var corpse_spin_degrees_per_second: float = 200.0 # Startdrehung in Stoßrichtung
+@export var corpse_spin_decay_degrees: float = 500.0      # wie schnell die Drehung ausläuft (Grad/s²)
 
 var corpse_spin: float = 0.0   # aktuelle Drehung in rad/s
+@export var corpse_air_spin_decay_degrees: float = 60.0   # wie schnell die Drehung in der Luft ausläuft (0 = dreht sich bis zur Landung weiter)
 
+@export var corpse_upright_tolerance_degrees: float = 25.0   # so nah an 90° bzw. 270° gilt der Körper als \"aufrecht\"
+@export var corpse_tip_duration: float = 0.35                # Dauer des Umkippens
+
+var corpse_free_rotation: bool = false   # wird true, sobald der Tote gebissen wurde
+var corpse_was_on_floor: bool = true
+var corpse_tipping: bool = false
+var _corpse_tween: Tween
 
 #end 2 player mode
 
@@ -102,6 +113,38 @@ var corpse_spin: float = 0.0   # aktuelle Drehung in rad/s
 @export var tail_piece_offset: Vector2 = Vector2(14, 6)     # X = Abstand nach hinten (positiv eintragen), Y = Höhe
 @export var tail_piece_rotation_degrees: float = 0.0
 @export var tail_piece_z_index: int = 2
+
+@export_group(\"Corpse Trail\")
+@export var corpse_trail_enabled: bool = true
+@export var corpse_trail_spacing: float = 5.0           # alle so viele Pixel Rutschweg entsteht ein Streifen
+@export var corpse_trail_min_width: int = 5             # Streifenbreite in Pixeln
+@export var corpse_trail_max_width: int = 12
+@export var corpse_trail_offset: Vector2 = Vector2(0, 4)  # Bodenkontakt relativ zur Mitte der Todes-Kollisionsform
+@export var corpse_trail_scatter: Vector2 = Vector2(4, 1) # zufällige Streuung in X und Y
+@export var corpse_trail_max_streaks: int = 60          # ältere Streifen werden entfernt
+@export var corpse_trail_z_index: int = 1               # wie die liegenden Blutflecken
+@export var corpse_trail_colors: Array[Color] = [
+	Color(0.55, 0.04, 0.05),
+	Color(0.72, 0.07, 0.07),
+	Color(0.38, 0.03, 0.05),
+]
+
+var corpse_trail_distance: float = 0.0
+var corpse_trail_streaks: Array[Node] = []
+
+@export_group(\"Bloody Tracks\")
+@export var bloody_tracks_enabled: bool = true
+@export var wet_distance: float = 60.0          # so weit (Pixel) hinterlässt er nach der Lache noch Spuren
+@export var wet_streak_spacing: float = 6.0     # Abstand zwischen den Streifen
+@export var wet_contact_scale: float = 0.1      # Anteil der Lachenbreite, der als \"in der Lache\" zählt
+@export var wet_contact_max_dy: float = 24.0    # max. Höhenabstand zur Lache
+@export var track_offset: Vector2 = Vector2(0, 1)   # fein einstellen, wie bei der Corpse-Spur
+@export var track_probe_depth: float = 40.0     # so weit nach unten wird der Boden gesucht
+@export var track_max_streaks: int = 40
+
+var wet_remaining: float = 0.0
+var wet_distance_accum: float = 0.0
+var track_streaks: Array[Node] = []
 
 var hits_taken: int = 0
 var injury_stage: int = 0   # 0 = gesund, 1 bis 4 = verletzt
@@ -150,6 +193,8 @@ const BloodSplatterScene := preload(\"res://effects/blood_splatter/blood_splatte
 func _ready() -> void:
 	z_index = 3
 	animated_sprite.animation_finished.connect(_on_animation_finished)
+	if collision_corpse != null:
+		collision_corpse.disabled = true
 	add_to_group(\"players\")
 
 func _physics_process(delta: float) -> void:
@@ -236,6 +281,7 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_handle_player_push(direction, current_speed, delta)   # player getroffen
+	_update_bloody_tracks(delta)
 	_check_landing(direction)
 	_check_death_zone()
 	_check_edge_bending()   # Player steht auf dem Rand des anderen Players
@@ -365,7 +411,23 @@ func _get_injury_jump_multiplier() -> float:
 func _die() -> void:
 	is_dead = true
 	velocity = Vector2.ZERO
+	_enter_corpse_collision()
 	died.emit(self)
+
+func _enter_corpse_collision() -> void:
+	if collision_corpse == null:
+		return
+
+	collision_standing.disabled = true
+	collision_crouching.disabled = true
+	collision_corpse.disabled = false
+
+	# Drehpunkt der Grafik auf die Mitte der Kollisionsform legen,
+	# ohne dass sich das Bild dabei sichtbar verschiebt
+	var rot: float = animated_sprite.rotation
+	animated_sprite.offset = (animated_sprite.position - collision_corpse.position).rotated(-rot) + animated_sprite.offset
+	animated_sprite.position = collision_corpse.position
+	collision_corpse.rotation = rot
 
 func _handle_player_push(direction: float, current_speed: float, delta: float) -> void:
 	if direction == 0.0 or is_dead:
@@ -563,6 +625,7 @@ func _spawn_death_pool(direction: float) -> void:
 	var pool := scene.instantiate() as BloodPool
 	get_parent().add_child(pool)
 	pool.global_position = animated_sprite.global_position + death_pool_offset
+	pool.add_to_group(\"death_blood_pool\")
 	pool.start(direction < 0.0)
 
 func _spawn_blood_splatter(direction: float) -> void:
@@ -580,13 +643,19 @@ func _dead_physics(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, dead_friction * delta)
 
 	move_and_slide()
+	_update_corpse_trail(delta)
 
-	if absf(corpse_spin) > 0.01:
-		animated_sprite.rotation += corpse_spin * delta
-		corpse_spin = move_toward(corpse_spin, 0.0, deg_to_rad(corpse_spin_decay_degrees) * delta)
+	var landed: bool = is_on_floor() and not corpse_was_on_floor
+	corpse_was_on_floor = is_on_floor()
+
+	if corpse_free_rotation:
+		_update_corpse_rotation(delta, landed)
 	else:
-		corpse_spin = 0.0
 		_align_sprite_to_floor(delta)
+
+	# Die Kollisionsform dreht mit der Grafik, die Schwerkraft hält sie am Boden
+	if collision_corpse != null:
+		collision_corpse.rotation = animated_sprite.rotation
 
 	_update_death_push_animation()
 
@@ -600,10 +669,46 @@ func _dead_physics(delta: float) -> void:
 	if global_position.y > death_y + 600.0:
 		set_physics_process(false)
 
+func _is_corpse_flat() -> bool:
+	var r: float = animated_sprite.rotation
+	var nearest: float = roundf(r / PI) * PI
+	return absf(r - nearest) <= deg_to_rad(corpse_flat_tolerance_degrees)
+
+func _tip_to_flat(preferred_direction: float) -> void:
+	var current: float = animated_sprite.rotation
+
+	# Normalfall: in die nächste flache Lage (Vielfaches von 180°)
+	var target: float = roundf(current / PI) * PI
+
+	# Steht der Körper fast senkrecht, entscheidet die Schubrichtung
+	if absf(fposmod(current, PI) - PI * 0.5) < deg_to_rad(3.0):
+		var dir: float = preferred_direction
+		if dir == 0.0:
+			dir = signf(velocity.x)
+		if dir == 0.0:
+			dir = -1.0 if animated_sprite.flip_h else 1.0
+		target = ceilf(current / PI) * PI if dir > 0.0 else floorf(current / PI) * PI
+
+	var duration: float = corpse_tip_duration * clampf(absf(target - current) / (PI * 0.5), 0.25, 1.0)
+
+	corpse_tipping = true
+	if _corpse_tween != null and _corpse_tween.is_valid():
+		_corpse_tween.kill()
+	_corpse_tween = create_tween()
+	_corpse_tween.tween_property(animated_sprite, \"rotation\", target, duration) \\
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_corpse_tween.tween_callback(func() -> void: corpse_tipping = false)	
+
+
 func _receive_hit_as_corpse(from_position: Vector2) -> void:
-	var direction: float = sign(global_position.x - from_position.x)
-	if direction == 0:
+	var direction: float = signf(global_position.x - from_position.x)
+	if direction == 0.0:
 		direction = -1.0 if animated_sprite.flip_h else 1.0
+
+	if _corpse_tween != null and _corpse_tween.is_valid():
+		_corpse_tween.kill()
+	corpse_tipping = false
+	corpse_free_rotation = true
 
 	velocity.x = direction * corpse_knockback_strength
 	corpse_spin = direction * deg_to_rad(corpse_spin_degrees_per_second)
@@ -633,6 +738,191 @@ func _update_death_push_animation() -> void:
 			animated_sprite.animation = &\"death\"
 			animated_sprite.frame = frames.get_frame_count(&\"death\") - 1
 			animated_sprite.stop()
+
+func _update_corpse_rotation(delta: float, landed: bool) -> void:
+	if corpse_tipping:
+		return   # das Umkippen läuft gerade über den Tween
+
+	if landed:
+		# Aufprall: die Drehung stoppt, liegt er schief, kippt er auf die lange Seite
+		var spin_direction: float = signf(corpse_spin)
+		corpse_spin = 0.0
+		if not _is_corpse_flat():
+			_tip_to_flat(spin_direction)
+		return
+
+	if absf(corpse_spin) > 0.001:
+		animated_sprite.rotation += corpse_spin * delta
+		var decay: float = corpse_spin_decay_degrees if is_on_floor() else corpse_air_spin_decay_degrees
+		var spin_before: float = corpse_spin
+		corpse_spin = move_toward(corpse_spin, 0.0, deg_to_rad(decay) * delta)
+		# Drehung am Boden ausgelaufen und der Körper liegt schief: kippt um
+		if is_on_floor() and absf(corpse_spin) <= 0.001 and not _is_corpse_flat():
+			_tip_to_flat(signf(spin_before))
+	elif is_on_floor() and not _is_corpse_flat():
+		# Liegt schief am Boden (z. B. nach dem Anschieben): kippt in die flache Lage
+		_tip_to_flat(0.0)
+
+func _update_corpse_trail(delta: float) -> void:
+	if not corpse_trail_enabled or collision_corpse == null:
+		return
+	if not is_on_floor() or absf(velocity.x) <= death_push_min_speed:
+		return
+
+	corpse_trail_distance += absf(get_real_velocity().x) * delta
+	while corpse_trail_distance >= corpse_trail_spacing:
+		corpse_trail_distance -= corpse_trail_spacing
+		_spawn_trail_streak()
+
+
+func _spawn_trail_streak() -> void:
+	var pos: Vector2 = collision_corpse.global_position + corpse_trail_offset
+	pos.x += randf_range(-corpse_trail_scatter.x, corpse_trail_scatter.x)
+	pos.y += randf_range(-corpse_trail_scatter.y, corpse_trail_scatter.y)
+	_place_streak(pos.round(), 1.0, corpse_trail_streaks, corpse_trail_max_streaks)
+
+
+func _place_streak(pos: Vector2, fade: float, list: Array[Node], max_count: int) -> void:
+	if _is_over_no_stain_zone_at(pos):
+		return
+
+	var streak := Sprite2D.new()
+	streak.texture = _make_trail_texture(fade)
+	streak.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	streak.z_index = corpse_trail_z_index
+	streak.z_as_relative = false
+	get_parent().add_child(streak)
+	streak.global_position = pos
+
+	list.append(streak)
+	while list.size() > max_count:
+		var oldest: Node = list.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+
+
+func _make_trail_texture(fade: float = 1.0) -> ImageTexture:
+	var w: int = maxi(2, roundi(randi_range(corpse_trail_min_width, corpse_trail_max_width) * lerpf(0.4, 1.0, fade)))
+	var h: int = 1 if fade < 0.5 else randi_range(1, 3)
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	for y in h:
+		var x: int = randi_range(0, 2)
+		while x < w:
+			var run_length: int = randi_range(1, 4)
+			var color: Color = corpse_trail_colors.pick_random()
+			for i in run_length:
+				if x + i < w:
+					img.set_pixel(x + i, y, color)
+			x += run_length + randi_range(1, 3)
+
+	return ImageTexture.create_from_image(img)
+
+
+func _is_over_no_stain_zone_at(world_pos: Vector2) -> bool:
+	var shape := CircleShape2D.new()
+	shape.radius = 4.0
+
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = shape
+	query.transform = Transform2D(0.0, world_pos)
+	query.collide_with_areas = true
+	query.collide_with_bodies = false
+
+	for hit in get_world_2d().direct_space_state.intersect_shape(query):
+		var collider: Object = hit[\"collider\"]
+		if collider is Node and (collider as Node).is_in_group(\"no_stain_zone\"):
+			return true
+	return false
+
+func _is_corpse_upright() -> bool:
+	# 0° = liegt flach (egal ob auf dem Rücken oder Bauch), 90° = steht senkrecht
+	var angle: float = fposmod(rad_to_deg(animated_sprite.rotation), 180.0)
+	return absf(angle - 90.0) <= corpse_upright_tolerance_degrees
+
+func _update_bloody_tracks(delta: float) -> void:
+	if not bloody_tracks_enabled:
+		return
+
+	if _is_standing_in_death_pool():
+		wet_remaining = wet_distance      # in der Lache wird er \"nass\"
+		wet_distance_accum = 0.0
+		return
+
+	if wet_remaining <= 0.0 or not is_on_floor():
+		return
+
+	var moved: float = absf(get_real_velocity().x) * delta
+	if moved <= 0.0:
+		return
+
+	wet_remaining -= moved
+	wet_distance_accum += moved
+	while wet_distance_accum >= wet_streak_spacing:
+		wet_distance_accum -= wet_streak_spacing
+		_spawn_track_streak(clampf(wet_remaining / wet_distance, 0.0, 1.0))
+
+
+func _is_standing_in_death_pool() -> bool:
+	if not is_on_floor():
+		return false
+	for node in get_tree().get_nodes_in_group(\"death_blood_pool\"):
+		var pool := node as AnimatedSprite2D
+		if pool == null or pool.sprite_frames == null:
+			continue
+		var tex: Texture2D = pool.sprite_frames.get_frame_texture(pool.animation, pool.frame)
+		if tex == null:
+			continue
+		var scale_x: float = absf(pool.global_scale.x)
+		var center_x: float = pool.global_position.x + pool.offset.x * scale_x
+		var half_width: float = tex.get_size().x * scale_x * 0.5 * wet_contact_scale
+		if absf(global_position.x - center_x) <= half_width \\
+				and absf(global_position.y - pool.global_position.y) <= wet_contact_max_dy:
+			return true
+	return false
+
+
+func _get_ground_point() -> Variant:
+	var query := PhysicsRayQueryParameters2D.create(global_position, global_position + Vector2(0, track_probe_depth))
+	query.collision_mask = 1
+	var excluded: Array[RID] = []
+	for p in get_tree().get_nodes_in_group(\"players\"):
+		if p is CollisionObject2D:
+			excluded.append((p as CollisionObject2D).get_rid())
+	query.exclude = excluded
+
+	var hit: Dictionary = get_world_2d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return null
+	return hit[\"position\"]
+
+
+func _spawn_track_streak(fade: float) -> void:
+	var ground: Variant = _get_ground_point()
+	if ground == null:
+		return   # kein Boden darunter, zum Beispiel am Loch im Rohr
+	var pos: Vector2 = (ground as Vector2) + track_offset
+	pos.x += randf_range(-corpse_trail_scatter.x, corpse_trail_scatter.x)
+	pos.y += randf_range(-corpse_trail_scatter.y, corpse_trail_scatter.y)
+	_place_streak(pos.round(), fade, track_streaks, track_max_streaks)
+
+func _tip_over_corpse(direction: float) -> void:
+	if direction == 0.0:
+		direction = signf(velocity.x)
+	if direction == 0.0:
+		direction = -1.0 if animated_sprite.flip_h else 1.0
+
+	var current: float = animated_sprite.rotation
+	var target: float = ceilf(current / PI) * PI if direction > 0.0 else floorf(current / PI) * PI
+
+	corpse_tipping = true
+	if _corpse_tween != null and _corpse_tween.is_valid():
+		_corpse_tween.kill()
+	_corpse_tween = create_tween()
+	_corpse_tween.tween_property(animated_sprite, \"rotation\", target, corpse_tip_duration) \\
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_corpse_tween.tween_callback(func() -> void: corpse_tipping = false)
 
 func update_animation(direction: float, mouth_open: bool) -> void:
 	_update_facing(direction, mouth_open)
@@ -696,6 +986,9 @@ height = 26.0
 radius = 3.0
 height = 28.0
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_i8rjo"]
+size = Vector2(16, 5)
+
 [node name="maggot" type="CharacterBody2D" unique_id=863516334]
 platform_on_leave = 1
 script = SubResource("GDScript_uwrxv")
@@ -715,3 +1008,7 @@ visible = false
 position = Vector2(0, 7)
 rotation = 1.5707964
 shape = SubResource("CapsuleShape2D_p0ndl")
+
+[node name="CollisionShape2D_corpse" type="CollisionShape2D" parent="." unique_id=2094481019]
+position = Vector2(-1, 7)
+shape = SubResource("RectangleShape2D_i8rjo")
