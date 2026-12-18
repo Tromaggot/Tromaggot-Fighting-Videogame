@@ -43,6 +43,15 @@ var turn_target_flip: bool = false
 @export var knockback_strength: float = 150.0
 @export var knockback_friction: float = 8.0   # wie schnell der Stoß abklingt
 @export var block_knockback_multiplier: float = 0.5   # wie stark der Stoß beim Blocken ausfällt
+@export var hit_above_range_x: float = 10.0       # wie genau man über dem Gegner sein muss
+@export var hit_above_max_vertical: float = 50.0  # max. Höhe über dem Gegner (Körperhöhe + Sprung)
+@export var above_bite_window: float = 0.8   # so lange (Sekunden) nach dem Biss in der Luft zählt die Landung noch
+
+var above_bite_pending: bool = false
+var above_bite_timer: float = 0.0
+
+var hit_restart_pending: bool = false
+var bite_restart_pending: bool = false
 
 # for 2 player mode
 @export_group(\"Input Actions\")
@@ -51,6 +60,7 @@ var turn_target_flip: bool = false
 @export var input_up: String = \"up\"
 @export var input_down: String = \"down\"
 @export var input_fire: String = \"fire\"
+
 
 @export_group(\"Death Zone\")
 @export var death_y: float = 1000.0   # Y-Position, ab der ein Charakter als \"gefallen\" gilt
@@ -67,6 +77,7 @@ var death_pool_direction: float = 0.0
 
 var death_anim_finished: bool = false
 var is_death_pushed: bool = false
+var bite_hit_checked: bool = false
 
 @export_group(\"Corpse Knockback\")
 @export var corpse_knockback_strength: float = 80.0      # Stoß, wenn ein Toter gebissen wird
@@ -200,17 +211,13 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		_dead_physics(delta)
-		return  # tote Charaktere reagieren nicht mehr auf Input/Physik
-		
-	
-	if is_hit_reacting:
-		velocity.x = move_toward(velocity.x, 0, knockback_friction * speed * delta * 10)
-		
+		return  # tote Charaktere reagieren nicht mehr auf Input
+
 	var mouth_open := Input.is_action_pressed(input_fire)
-	
+
 	# Bewegungsrichtung VOR dem Springen-Check ermitteln, da wir sie fürs Biss-Erkennen brauchen
 	var direction := Input.get_axis(input_left, input_right)
-		
+
 	# --- Sprung-Anlauf abarbeiten, falls gerade aktiv ---
 	if is_jump_starting:
 		velocity.y = 0.0  # währenddessen fest am Boden halten
@@ -225,30 +232,38 @@ func _physics_process(delta: float) -> void:
 
 	# Ducken (nur wenn am Boden möglich)
 	is_crouching = Input.is_action_pressed(input_down) and is_on_floor() and not is_landing and not is_biting
-	
-	# Beißen nur erlauben, wenn NICHT im reinen Block-Zustand (ducken ohne Richtung)
+
+	# Block-Zustand: geduckt ohne Richtung
 	is_blocking = is_crouching and direction == 0.0
-	
-		# Übergang erkennen: Mund öffnet sich neu, während geblockt wird
-	# Übergang erkennen: entweder öffnet sich der Mund neu während geblockt wird,
-	# ODER der Block-Zustand selbst beginnt neu, während der Mund schon offen ist
+
+	# Übergang erkennen: entweder öffnet sich der Mund neu, während geblockt wird,
+	# ODER der Block-Zustand beginnt neu, während der Mund schon offen ist
 	if is_blocking and not was_blocking:
 		if mouth_open:
 			is_block_starting = true
 	elif is_blocking and mouth_open and not was_mouth_open:
 		is_block_starting = true
 
-	# Falls der Block-Zustand komplett verlassen wird, Übergang sofort abbrechen
+	# Falls der Block-Zustand verlassen wird, Übergang sofort abbrechen
 	if not is_blocking:
 		is_block_starting = false
-	
-	var is_blocking_locked := is_blocking  # kein Beißen im reinen Block-Zustand
-	# Angriff auslösen: fire wurde gerade losgelassen (nicht während Ducken/Landen)
-	if Input.is_action_just_released(input_fire) and not is_landing and not is_blocking_locked and not is_jump_starting:
+
+	# Fire wieder gedrückt: laufenden Biss abbrechen, sobald sein Trefferfenster vorbei ist
+	if mouth_open and is_biting and not bite_restart_pending and bite_hit_checked:
+		is_biting = false
+		bite_variant = \"\"
+
+	# Angriff auslösen: fire wurde gerade losgelassen
+	# (nicht im Block-Zustand, beim Sprung-Anlauf oder in der Betäubung)
+	if Input.is_action_just_released(input_fire) and not is_blocking and not is_jump_starting and not is_hit_reacting:
+		if is_landing:
+			is_landing = false      # ein Biss beendet die Landung
+			landing_variant = \"\"
 		is_biting = true
 		bite_variant = _get_movement_state(direction)
+		bite_restart_pending = true
+		bite_hit_checked = false
 
-	# Springen (nicht während des Duckens erlaubt)
 	# Sprung auslösen: statt sofort velocity.y zu setzen, erst die Anlauf-Phase starten
 	if Input.is_action_just_pressed(input_up) and is_on_floor() and not is_crouching and not is_landing and not is_biting and not is_jump_starting and _can_jump_with_injury():
 		var current_jump_velocity := jump_velocity
@@ -259,20 +274,19 @@ func _physics_process(delta: float) -> void:
 		is_jump_starting = true
 		jump_windup_timer = jump_windup_frames
 		velocity.y = 0.0
-	
+
 	# Nur \"land_up\" (kopfüber) blockiert die Bewegung
 	if is_landing and landing_variant == \"up\":
-		direction = 0.0 # während der senkrechten Landung von oben keine Bewegung zulassen
-		
+		direction = 0.0
+
 	var current_speed := crouch_speed if is_crouching else speed
 	if mouth_open and not is_crouching:
 		current_speed *= fire_speed_multiplier
 	current_speed *= _get_injury_speed_multiplier()
-	
+
 	if is_hit_reacting:
-		# Während der Hit-Reaktion keine normale Bewegung, nur der Stoß klingt langsam ab
-		velocity.x = move_toward(velocity.x, 0, knockback_friction * current_speed * delta * 10)
-		# Während des Anlaufs weiterhin normale horizontale Bewegung erlauben
+		# Während der Hit-Reaktion keine normale Bewegung, nur der Stoß klingt ab
+		velocity.x = move_toward(velocity.x, 0, knockback_friction * speed * delta * 10)
 	elif direction != 0:
 		velocity.x = direction * current_speed
 	else:
@@ -280,18 +294,19 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0, brake)
 
 	move_and_slide()
-	_handle_player_push(direction, current_speed, delta)   # player getroffen
+	_handle_player_push(direction, current_speed, delta)
 	_update_bloody_tracks(delta)
 	_check_landing(direction)
+	_check_above_bite_landing(delta)
 	_check_death_zone()
-	_check_edge_bending()   # Player steht auf dem Rand des anderen Players
+	_check_edge_bending()
 	_check_bite_hit()
 	update_collision()
 	update_animation(direction, mouth_open)
-	_align_sprite_to_floor(delta) 
-	
+	_align_sprite_to_floor(delta)
+
 	was_on_floor = is_on_floor()
-	was_mouth_open = mouth_open 
+	was_mouth_open = mouth_open
 	was_blocking = is_blocking
 
 func _can_turn() -> bool:
@@ -552,35 +567,89 @@ func _check_edge_bending() -> void:
 				edge_bend_direction = -1.0
 
 func _check_bite_hit() -> void:
-	# Nur im ERSTEN Frame des Bisses prüfen, nicht bei jedem Frame,
-	# sonst würde ein Treffer die ganze Bissdauer über wiederholt ausgelöst
-	if not is_biting or last_base_state != (\"bite_\" + bite_variant):
+	if not is_biting or bite_restart_pending:
+		return
+	if last_base_state != (\"bite_\" + bite_variant):
 		return
 
-	if animated_sprite.frame != 0:
-		return  # nur beim allerersten Frame des Bisses auslösen
+	var in_hit_window: bool = animated_sprite.frame == 0
+	bite_hit_checked = true
+	if not in_hit_window:
+		return
+
+	_apply_bite_hit()
+
+
+func _apply_bite_hit() -> void:
+	var facing_direction: float = -1.0 if animated_sprite.flip_h else 1.0
 
 	for player in get_tree().get_nodes_in_group(\"players\"):
 		if player == self:
 			continue
 
-		var horizontal_distance: float = abs(player.global_position.x - global_position.x)
-		var vertical_distance: float = abs(player.global_position.y - global_position.y)
+		var dx: float = player.global_position.x - global_position.x
+		var dy: float = player.global_position.y - global_position.y
+		var horizontal_distance: float = absf(dx)
+		var vertical_distance: float = absf(dy)
 
+		var hit_from_side: bool = false
 		if horizontal_distance <= hit_range and vertical_distance <= hit_max_vertical_distance:
-			var facing_direction: float = -1.0 if animated_sprite.flip_h else 1.0
-			var to_target: float = sign(player.global_position.x - global_position.x)
-			if to_target == 0 or facing_direction == to_target:
-				if player.has_method(\"receive_hit\"):
-					player.receive_hit(global_position)
+			var to_target: float = signf(dx)
+			hit_from_side = (to_target == 0.0 or to_target == facing_direction)
 
+		var hit_from_above: bool = dy > 0.0 and dy <= hit_above_max_vertical and horizontal_distance <= hit_above_range_x
+
+		# Biss von oben in der Luft: der Treffer zählt erst bei der Landung
+		if hit_from_above and not hit_from_side and not is_on_floor():
+			above_bite_pending = true
+			above_bite_timer = above_bite_window
+			continue
+
+		if not (hit_from_side or hit_from_above):
+			continue
+		if not player.has_method(\"receive_hit\"):
+			continue
+
+		var from_pos: Vector2 = global_position
+		if hit_from_above and not hit_from_side:
+			from_pos = Vector2(player.global_position.x - facing_direction, global_position.y)
+		player.receive_hit(from_pos)
+		
+func _check_above_bite_landing(delta: float) -> void:
+	if not above_bite_pending:
+		return
+
+	above_bite_timer -= delta
+	if above_bite_timer <= 0.0:
+		above_bite_pending = false
+		return
+
+	# Nur im Frame der Landung prüfen
+	if not (is_on_floor() and not was_on_floor):
+		return
+
+	above_bite_pending = false
+	var facing_direction: float = -1.0 if animated_sprite.flip_h else 1.0
+
+	for i in get_slide_collision_count():
+		var collision := get_slide_collision(i)
+		var other := collision.get_collider() as CharacterBody2D
+		if other == null or other == self or not other.is_in_group(\"players\"):
+			continue
+		if collision.get_normal().y > -0.7:
+			continue   # nur wenn ich von oben auf ihm gelandet bin
+		if other.has_method(\"receive_hit\"):
+			other.receive_hit(Vector2(other.global_position.x - facing_direction, global_position.y))
+		return
 
 func receive_hit(from_position: Vector2 = global_position) -> void:
 	if is_dead:
 		_receive_hit_as_corpse(from_position)
 	if is_hit_reacting:
 		return
-
+		
+	above_bite_pending = false
+	
 	var knockback_direction: float = sign(global_position.x - from_position.x)
 	if knockback_direction == 0:
 		knockback_direction = -1.0 if animated_sprite.flip_h else 1.0
@@ -592,6 +661,7 @@ func receive_hit(from_position: Vector2 = global_position) -> void:
 
 	hit_reaction_timer = HIT_REACTION_MAX_DURATION
 	is_hit_reacting = true
+	hit_restart_pending = true
 	is_biting = false
 	is_block_starting = false
 	
@@ -925,6 +995,17 @@ func _tip_over_corpse(direction: float) -> void:
 	_corpse_tween.tween_callback(func() -> void: corpse_tipping = false)
 
 func update_animation(direction: float, mouth_open: bool) -> void:
+	# Bite-Animation ist schon fertig, das Flag hängt aber noch: Biss beenden
+	if is_biting and not bite_restart_pending:
+		if String(animated_sprite.animation).begins_with(\"bite_\") and not animated_sprite.is_playing():
+			is_biting = false
+			bite_variant = \"\"
+	
+	# Hit-Animation ist schon fertig, das Flag hängt aber noch: Reaktion beenden
+	if is_hit_reacting and not hit_restart_pending:
+		if String(animated_sprite.animation).begins_with(\"hit_\") and not animated_sprite.is_playing():
+			is_hit_reacting = false
+	
 	_update_facing(direction, mouth_open)
 
 	var base_state: String
@@ -966,7 +1047,18 @@ func update_animation(direction: float, mouth_open: bool) -> void:
 		var mouth_suffix := \"_mouth_open\" if mouth_open else \"_mouth_closed\"
 		new_animation = base_state + mouth_suffix
 
-	if new_animation != animated_sprite.animation:
+	var force_restart := false
+	if hit_restart_pending:
+		hit_restart_pending = false
+		force_restart = base_state.begins_with(\"hit_\")
+	if bite_restart_pending:
+		bite_restart_pending = false
+		force_restart = force_restart or base_state.begins_with(\"bite_\")
+
+	if force_restart:
+		animated_sprite.play(new_animation)
+		animated_sprite.frame = 0   # startet immer von vorn, auch bei gleichem Animationsnamen
+	elif new_animation != animated_sprite.animation:
 		var current_frame := animated_sprite.frame
 		animated_sprite.play(new_animation)
 		if base_state == last_base_state:
