@@ -19,6 +19,7 @@ config/windows_native_icon="res://assets/favicon.ico"
 [autoload]
 
 GameManager="*uid://mbi4rold00yv"
+AudioManager="*uid://bu1qdgua8jgik"
 
 [display]
 

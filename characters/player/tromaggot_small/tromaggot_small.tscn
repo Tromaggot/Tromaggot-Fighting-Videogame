@@ -109,6 +109,8 @@ var _corpse_tween: Tween
 @export var injury_jump_multipliers: Array[float] = [0.95, 0.85, 0.75, 0.6, 0.4, 0.0]
 @export var no_jump_from_stage: int = 6      # ab dieser Stufe kann der Charakter nicht mehr springen (0 = nie gesperrt)
 @export var death_sprite_frames: SpriteFrames                    # optional, Animation \"death\"
+@export var hurt_jump_sound_from_stage: int = 3   # ab dieser Verletzungsstufe klingt der Sprung gequält
+@export var almost_dead_jump_sound_from_stage: int = 5   # ab dieser Verletzungsstufe klingt der Sprung nach letzter Kraft
 
 @export_group(\"Blood Pool\")
 @export var blood_pool_scene: PackedScene
@@ -199,6 +201,10 @@ var edge_bend_direction: float = 0.0   # -1 = hängt nach links über, 1 = nach 
 var hit_reaction_timer: float = 0.0
 const HIT_REACTION_MAX_DURATION: float = 0.5
 
+# für die Sound-SFX
+var pending_jump_sound: String = \"jump\"
+var mouth_open_player: AudioStreamPlayer = null
+
 const BloodSplatterScene := preload(\"res://effects/blood_splatter/blood_splatter.tscn\")
 
 func _ready() -> void:
@@ -218,6 +224,15 @@ func _physics_process(delta: float) -> void:
 	# Bewegungsrichtung VOR dem Springen-Check ermitteln, da wir sie fürs Biss-Erkennen brauchen
 	var direction := Input.get_axis(input_left, input_right)
 
+	# Mund geht auf: Fire wurde gerade gedrückt
+	if Input.is_action_just_pressed(input_fire) and not is_hit_reacting:
+		mouth_open_player = AudioManager.play_sfx(\"mouth_open\")
+
+	# Mund geht zu: den Mund-auf-Sound sofort abbrechen
+	if Input.is_action_just_released(input_fire):
+		AudioManager.stop_sfx(mouth_open_player, \"mouth_open\")
+		mouth_open_player = null	
+	
 	# --- Sprung-Anlauf abarbeiten, falls gerade aktiv ---
 	if is_jump_starting:
 		velocity.y = 0.0  # währenddessen fest am Boden halten
@@ -225,6 +240,7 @@ func _physics_process(delta: float) -> void:
 		if jump_windup_timer <= 0:
 			is_jump_starting = false
 			velocity.y = pending_jump_velocity
+			AudioManager.play_sfx(pending_jump_sound)
 	else:
 		# Schwerkraft anwenden, wenn Spieler nicht am Boden ist
 		if not is_on_floor():
@@ -263,7 +279,17 @@ func _physics_process(delta: float) -> void:
 		bite_variant = _get_movement_state(direction)
 		bite_restart_pending = true
 		bite_hit_checked = false
-
+		
+		if Input.is_action_just_released(input_fire) and not is_blocking and not is_jump_starting and not is_hit_reacting:
+			if is_landing:
+				is_landing = false
+				landing_variant = \"\"
+			is_biting = true
+			bite_variant = _get_movement_state(direction)
+			bite_restart_pending = true
+			bite_hit_checked = false
+			AudioManager.play_sfx(\"bite\")
+		
 	# Sprung auslösen: statt sofort velocity.y zu setzen, erst die Anlauf-Phase starten
 	if Input.is_action_just_pressed(input_up) and is_on_floor() and not is_crouching and not is_landing and not is_biting and not is_jump_starting and _can_jump_with_injury():
 		var current_jump_velocity := jump_velocity
@@ -271,6 +297,12 @@ func _physics_process(delta: float) -> void:
 			current_jump_velocity *= fire_jump_multiplier
 		current_jump_velocity *= _get_injury_jump_multiplier()
 		pending_jump_velocity = current_jump_velocity
+		if injury_stage >= almost_dead_jump_sound_from_stage:
+			pending_jump_sound = \"almostdeadjump\"
+		elif injury_stage >= hurt_jump_sound_from_stage:
+			pending_jump_sound = \"hurtedjump\"
+		else:
+			pending_jump_sound = \"bigjump\" if mouth_open else \"jump\"
 		is_jump_starting = true
 		jump_windup_timer = jump_windup_frames
 		velocity.y = 0.0
@@ -678,6 +710,7 @@ func receive_hit(from_position: Vector2 = global_position) -> void:
 		
 	velocity.x = knockback_direction * knockback_strength * pending_knockback_multiplier
 	pending_knockback_multiplier = 1.0
+	AudioManager.play_sfx(\"hit\", 0.08, -6.0)
 	_spawn_blood_splatter(knockback_direction)
 
 func _spawn_blood_pool(world_position: Vector2, direction: float) -> void:

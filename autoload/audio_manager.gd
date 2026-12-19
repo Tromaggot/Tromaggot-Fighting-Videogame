@@ -1,0 +1,99 @@
+extends Node
+
+const POOL_SIZE := 12   # so viele Sounds können gleichzeitig laufen
+var _last_variant: Dictionary = {}   # Name -> zuletzt gespielte Variante
+# Name -> Liste von Varianten. Zufällig wird eine davon gewählt.
+var sfx: Dictionary = {
+	"jump": [
+		preload("res://assets/audio/sfx/little_white_jump_01.wav"),
+		preload("res://assets/audio/sfx/little_white_jump_02.wav"),
+	],
+	"bigjump": [
+		preload("res://assets/audio/sfx/little_white_bigjump_01.wav"),
+		preload("res://assets/audio/sfx/little_white_bigjump_02.wav"),
+		preload("res://assets/audio/sfx/little_white_bigjump_03.wav"),
+		preload("res://assets/audio/sfx/little_white_bigjump_04.wav"),
+	],
+	"hurtedjump": [
+		preload("res://assets/audio/sfx/little_white_hurtedjump_01.wav"),
+		preload("res://assets/audio/sfx/little_white_hurtedjump_02.wav"),
+	],
+	"almostdeadjump": [
+		preload("res://assets/audio/sfx/little_white_almostDeadjump_01.wav"),
+	],
+	"mouth_open": [
+		preload("res://assets/audio/sfx/little_white_mouth_open_01.wav"),
+		preload("res://assets/audio/sfx/little_white_mouth_open_02.wav"),
+		preload("res://assets/audio/sfx/little_white_mouth_open_03.wav"),
+		preload("res://assets/audio/sfx/little_white_mouth_open_04.wav"),
+		preload("res://assets/audio/sfx/little_white_mouth_open_05.wav"),
+		preload("res://assets/audio/sfx/little_white_mouth_open_06.wav"),
+		preload("res://assets/audio/sfx/little_white_mouth_open_07.wav"),
+		preload("res://assets/audio/sfx/little_white_mouth_open_08.wav"),
+		preload("res://assets/audio/sfx/little_white_mouth_open_09.wav"),
+	],
+	"bite": [
+		preload("res://assets/audio/sfx/little_white_bite_01.wav"),
+		preload("res://assets/audio/sfx/little_white_bite_02.wav"),
+		preload("res://assets/audio/sfx/little_white_bite_03.wav"),
+		preload("res://assets/audio/sfx/little_white_bite_04.wav"),
+		preload("res://assets/audio/sfx/little_white_bite_05.wav"),
+		preload("res://assets/audio/sfx/little_white_bite_06.wav"),
+	],
+	"hit": [
+		preload("res://assets/audio/sfx/splatter_hit.mp3"),
+	],
+}
+
+var _players: Array[AudioStreamPlayer] = []
+var _next_player: int = 0
+
+
+func _ready() -> void:
+	for i in POOL_SIZE:
+		var player := AudioStreamPlayer.new()
+		add_child(player)
+		_players.append(player)
+
+
+func play_sfx(sfx_name: String, pitch_variation: float = 0.08, volume_db: float = 0.0) -> AudioStreamPlayer:
+	if not sfx.has(sfx_name):
+		push_warning("Unbekannter Sound: " + sfx_name)
+		return null
+
+	var variants: Array = sfx[sfx_name]
+	if variants.is_empty():
+		return null
+
+	var stream: AudioStream = variants.pick_random()
+	if variants.size() > 1:
+		var attempts := 0
+		while stream == _last_variant.get(sfx_name) and attempts < 5:
+			stream = variants.pick_random()
+			attempts += 1
+	_last_variant[sfx_name] = stream
+
+	var player: AudioStreamPlayer = _get_free_player()
+	player.stream = stream
+	player.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
+	player.volume_db = volume_db
+	player.play()
+	return player
+
+func stop_sfx(player: AudioStreamPlayer, sfx_name: String) -> void:
+	if player == null or not player.playing:
+		return
+	if not sfx.has(sfx_name):
+		return
+	# Nur stoppen, wenn der Player noch diesen Sound spielt und nicht schon für einen anderen benutzt wird
+	if (sfx[sfx_name] as Array).has(player.stream):
+		player.stop()
+
+func _get_free_player() -> AudioStreamPlayer:
+	for candidate in _players:
+		if not candidate.playing:
+			return candidate
+	# Alle belegt: reihum den ältesten überschreiben
+	var chosen: AudioStreamPlayer = _players[_next_player]
+	_next_player = (_next_player + 1) % _players.size()
+	return chosen
