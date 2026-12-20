@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://c7r3prlcojxkm"]
 
+[ext_resource type="Script" uid="uid://pc6f6oc4hm4a" path="res://scenes/battle/litte_maggot_fight/little_maggot_fight.gd" id="1_3jblo"]
 [ext_resource type="PackedScene" uid="uid://b4e7tddmr4bs1" path="res://characters/player/tromaggot_small/tromaggot_small.tscn" id="1_b3fep"]
 [ext_resource type="SpriteFrames" uid="uid://c5hgls28xb0te" path="res://scenes/battle/litte_maggot_fight/background/little_maggot_fight_background.pxo" id="1_vsjvb"]
 [ext_resource type="SpriteFrames" uid="uid://i387g61ridyn" path="res://scenes/battle/litte_maggot_fight/background/rohrboden.pxo" id="2_0xtja"]
@@ -170,6 +171,7 @@ size = Vector2(21, 21)
 size = Vector2(23, 20)
 
 [node name="LittleMaggotFight" type="Node2D" unique_id=452986831]
+script = ExtResource("1_3jblo")
 
 [node name="Parallax2D" type="Parallax2D" parent="." unique_id=696356293]
 scroll_scale = Vector2(0.1, 0)

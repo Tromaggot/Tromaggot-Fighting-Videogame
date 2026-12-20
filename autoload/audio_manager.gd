@@ -2,6 +2,16 @@ extends Node
 
 const POOL_SIZE := 12   # so viele Sounds können gleichzeitig laufen
 var _last_variant: Dictionary = {}   # Name -> zuletzt gespielte Variante
+
+var sfx_volume_db: Dictionary = {
+	"hit": -6.0,
+	"mouth_open": -1.0,
+	"bigjump": -10.0,
+	"death_pool": -10.0,
+	"deadbodyhit": -10.0,
+	"fall": -4.0
+}
+
 # Name -> Liste von Varianten. Zufällig wird eine davon gewählt.
 var sfx: Dictionary = {
 	"jump": [
@@ -19,7 +29,7 @@ var sfx: Dictionary = {
 		preload("res://assets/audio/sfx/little_white_hurtedjump_02.wav"),
 	],
 	"almostdeadjump": [
-		preload("res://assets/audio/sfx/little_white_almostDeadjump_01.wav"),
+		preload("res://assets/audio/sfx/little_white_almostdeadjump_01.wav"),
 	],
 	"mouth_open": [
 		preload("res://assets/audio/sfx/little_white_mouth_open_01.wav"),
@@ -41,7 +51,38 @@ var sfx: Dictionary = {
 		preload("res://assets/audio/sfx/little_white_bite_06.wav"),
 	],
 	"hit": [
+		preload("res://assets/audio/sfx/little_white_hit_01.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_02.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_03.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_04.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_05.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_06.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_07.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_08.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_09.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_10.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_11.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_12.wav"),
+		preload("res://assets/audio/sfx/little_white_hit_13.wav"),
+	],
+	"death_pool": [
 		preload("res://assets/audio/sfx/splatter_hit.mp3"),
+	],
+	"hitfloor": [
+		preload("res://assets/audio/sfx/little_white_hitfloor_01.wav"),
+	],
+	"deadbodyhit": [
+		preload("res://assets/audio/sfx/little_white_deadbodyhit_01.wav"),
+		preload("res://assets/audio/sfx/little_white_deadbodyhit_02.wav"),
+		preload("res://assets/audio/sfx/little_white_deadbodyhit_03.wav"),
+		preload("res://assets/audio/sfx/little_white_deadbodyhit_04.wav"),
+		preload("res://assets/audio/sfx/little_white_deadbodyhit_05.wav"),
+	],
+	"fall": [
+		preload("res://assets/audio/sfx/little_white_fall_01.wav"),
+	],
+	"tail_pool": [
+		preload("res://assets/audio/sfx/little_white_tailpool_01.wav"),
 	],
 }
 
@@ -76,7 +117,7 @@ func play_sfx(sfx_name: String, pitch_variation: float = 0.08, volume_db: float 
 	var player: AudioStreamPlayer = _get_free_player()
 	player.stream = stream
 	player.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
-	player.volume_db = volume_db
+	player.volume_db = volume_db + sfx_volume_db.get(sfx_name, 0.0)
 	player.play()
 	return player
 

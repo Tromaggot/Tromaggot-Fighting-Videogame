@@ -53,6 +53,8 @@ var above_bite_timer: float = 0.0
 var hit_restart_pending: bool = false
 var bite_restart_pending: bool = false
 
+var hit_mouth_open: bool = false
+
 # for 2 player mode
 @export_group(\"Input Actions\")
 @export var input_left: String = \"left\"
@@ -111,6 +113,11 @@ var _corpse_tween: Tween
 @export var death_sprite_frames: SpriteFrames                    # optional, Animation \"death\"
 @export var hurt_jump_sound_from_stage: int = 3   # ab dieser Verletzungsstufe klingt der Sprung gequält
 @export var almost_dead_jump_sound_from_stage: int = 5   # ab dieser Verletzungsstufe klingt der Sprung nach letzter Kraft
+
+@export_group(\"Fall Sound\")
+@export var fall_sound_y: float = 120.0   # ab dieser Y-Position fällt der Charakter \"ins Leere\" und das Pfeifen startet
+
+var fall_sound_played: bool = false
 
 @export_group(\"Blood Pool\")
 @export var blood_pool_scene: PackedScene
@@ -224,10 +231,7 @@ func _physics_process(delta: float) -> void:
 	# Bewegungsrichtung VOR dem Springen-Check ermitteln, da wir sie fürs Biss-Erkennen brauchen
 	var direction := Input.get_axis(input_left, input_right)
 
-	# Mund geht auf: Fire wurde gerade gedrückt
-	if Input.is_action_just_pressed(input_fire) and not is_hit_reacting:
-		mouth_open_player = AudioManager.play_sfx(\"mouth_open\")
-
+	
 	# Mund geht zu: den Mund-auf-Sound sofort abbrechen
 	if Input.is_action_just_released(input_fire):
 		AudioManager.stop_sfx(mouth_open_player, \"mouth_open\")
@@ -263,6 +267,20 @@ func _physics_process(delta: float) -> void:
 	# Falls der Block-Zustand verlassen wird, Übergang sofort abbrechen
 	if not is_blocking:
 		is_block_starting = false
+
+		# Mund geht auf: Fire wurde gerade gedrückt (nicht beim Blocken, nicht in der Betäubung)
+	if Input.is_action_just_pressed(input_fire) and not is_hit_reacting and not is_blocking:
+		mouth_open_player = AudioManager.play_sfx(\"mouth_open\")
+
+	# Block beginnt, während der Mund-auf-Sound noch läuft: Sound abbrechen
+	if is_blocking and not was_blocking:
+		AudioManager.stop_sfx(mouth_open_player, \"mouth_open\")
+		mouth_open_player = null
+
+	# Mund geht zu: den Mund-auf-Sound sofort abbrechen
+	if Input.is_action_just_released(input_fire):
+		AudioManager.stop_sfx(mouth_open_player, \"mouth_open\")
+		mouth_open_player = null
 
 	# Fire wieder gedrückt: laufenden Biss abbrechen, sobald sein Trefferfenster vorbei ist
 	if mouth_open and is_biting and not bite_restart_pending and bite_hit_checked:
@@ -331,6 +349,7 @@ func _physics_process(delta: float) -> void:
 	_check_landing(direction)
 	_check_above_bite_landing(delta)
 	_check_death_zone()
+	_check_fall_sound()
 	_check_edge_bending()
 	_check_bite_hit()
 	update_collision()
@@ -528,10 +547,13 @@ func _check_landing(direction: float) -> void:
 		if was_falling_straight:
 			is_landing = true
 			landing_variant = \"up\"
+			# Senkrechte Landung mit offenem Mund: Aufprall-Sound
+			if Input.is_action_pressed(input_fire):
+				AudioManager.play_sfx(\"hitfloor\")
 		elif was_falling_sideways:
 			is_landing = true
 			landing_variant = \"side\"
-		is_biting = false  # Landung hat Vorrang, falls beides gleichzeitig passiert
+		is_biting = false # Landung hat Vorrang, falls beides gleichzeitig passiert
 
 	# Merken, ob wir gerade senkrecht (ohne Richtung) fallen
 	if not is_on_floor() and velocity.y >= 0:
@@ -694,6 +716,7 @@ func receive_hit(from_position: Vector2 = global_position) -> void:
 	hit_reaction_timer = HIT_REACTION_MAX_DURATION
 	is_hit_reacting = true
 	hit_restart_pending = true
+	hit_mouth_open = Input.is_action_pressed(input_fire)   # Mundzustand beim Treffer festhalten
 	is_biting = false
 	is_block_starting = false
 	
@@ -720,6 +743,7 @@ func _spawn_blood_pool(world_position: Vector2, direction: float) -> void:
 	get_parent().add_child(pool)
 	pool.global_position = world_position + blood_pool_offset
 	pool.start(direction < 0.0)
+	AudioManager.play_sfx(\"tail_pool\")
 
 func _spawn_death_pool(direction: float) -> void:
 	var scene: PackedScene = death_pool_scene if death_pool_scene != null else blood_pool_scene
@@ -730,6 +754,7 @@ func _spawn_death_pool(direction: float) -> void:
 	pool.global_position = animated_sprite.global_position + death_pool_offset
 	pool.add_to_group(\"death_blood_pool\")
 	pool.start(direction < 0.0)
+	AudioManager.play_sfx(\"death_pool\")
 
 func _spawn_blood_splatter(direction: float) -> void:
 	var splatter := BloodSplatterScene.instantiate() as AnimatedSprite2D
@@ -746,6 +771,7 @@ func _dead_physics(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, dead_friction * delta)
 
 	move_and_slide()
+	_check_fall_sound()
 	_update_corpse_trail(delta)
 
 	var landed: bool = is_on_floor() and not corpse_was_on_floor
@@ -815,6 +841,7 @@ func _receive_hit_as_corpse(from_position: Vector2) -> void:
 
 	velocity.x = direction * corpse_knockback_strength
 	corpse_spin = direction * deg_to_rad(corpse_spin_degrees_per_second)
+	AudioManager.play_sfx(\"deadbodyhit\")
 
 func _update_death_push_animation() -> void:
 	if not death_anim_finished or death_sprite_frames == null:
@@ -1027,6 +1054,13 @@ func _tip_over_corpse(direction: float) -> void:
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_corpse_tween.tween_callback(func() -> void: corpse_tipping = false)
 
+func _check_fall_sound() -> void:
+	if fall_sound_played:
+		return
+	if global_position.y > fall_sound_y and velocity.y > 0.0:
+		fall_sound_played = true
+		AudioManager.play_sfx(\"fall\")
+
 func update_animation(direction: float, mouth_open: bool) -> void:
 	# Bite-Animation ist schon fertig, das Flag hängt aber noch: Biss beenden
 	if is_biting and not bite_restart_pending:
@@ -1045,7 +1079,7 @@ func update_animation(direction: float, mouth_open: bool) -> void:
 	var is_special_named := false
 
 	if is_hit_reacting:
-		base_state = \"hit_mouth_open\" if mouth_open else \"hit_mouth_closed\"
+		base_state = \"hit_mouth_open\" if hit_mouth_open else \"hit_mouth_closed\"
 		is_special_named = true
 	elif is_landing:
 		base_state = \"land_up\" if landing_variant == \"up\" else \"land\"

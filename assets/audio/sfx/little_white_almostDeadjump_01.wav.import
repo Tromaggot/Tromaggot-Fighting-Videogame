@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://b3rmgsk644x1b"
-path="res://.godot/imported/little_white_almostDeadjump_01.wav-e8a60398d6728158762ca60ef6c2905d.sample"
+uid="uid://d1eeur6b0hhmt"
+path="res://.godot/imported/little_white_almostdeadjump_01.wav-435179c23d897495264abdea16af3622.sample"
 
 [deps]
 
-source_file="res://assets/audio/sfx/little_white_almostDeadjump_01.wav"
-dest_files=["res://.godot/imported/little_white_almostDeadjump_01.wav-e8a60398d6728158762ca60ef6c2905d.sample"]
+source_file="res://assets/audio/sfx/little_white_almostdeadjump_01.wav"
+dest_files=["res://.godot/imported/little_white_almostdeadjump_01.wav-435179c23d897495264abdea16af3622.sample"]
 
 [params]
 
@@ -18,7 +18,7 @@ force/max_rate=false
 force/max_rate_hz=44100
 edit/trim=false
 edit/normalize=false
-edit/loop_mode=1
+edit/loop_mode=0
 edit/loop_begin=0
 edit/loop_end=-1
 compress/mode=2
