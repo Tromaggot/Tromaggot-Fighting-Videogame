@@ -1,5 +1,6 @@
 [gd_scene format=4 uid="uid://rv7xdjswjgpv"]
 
+[ext_resource type="Script" uid="uid://pc6f6oc4hm4a" path="res://scenes/battle/litte_maggot_fight/little_maggot_fight.gd" id="1_p57ef"]
 [ext_resource type="PackedScene" uid="uid://b4e7tddmr4bs1" path="res://characters/player/tromaggot_small/tromaggot_small.tscn" id="2_iywne"]
 [ext_resource type="Texture2D" uid="uid://dqes1fqiv2cp0" path="res://assets/Tiles.png" id="2_yqjtg"]
 [ext_resource type="PackedScene" uid="uid://bgs5mko2vxqie" path="res://ui/buttons/VirtualJoystick.tscn" id="3_lnu2h"]
@@ -37,6 +38,7 @@ physics_layer_2/collision_layer = 1
 sources/0 = SubResource("TileSetAtlasSource_lnu2h")
 
 [node name="Game" type="Node2D" unique_id=279775185]
+script = ExtResource("1_p57ef")
 
 [node name="TileMapLayer" type="TileMapLayer" parent="." unique_id=833966935]
 position = Vector2(-1, 1)

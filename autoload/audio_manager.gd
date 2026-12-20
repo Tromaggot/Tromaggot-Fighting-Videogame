@@ -1,7 +1,11 @@
 extends Node
 
+var _music_player: AudioStreamPlayer
+var _current_music: AudioStream
+
 const POOL_SIZE := 12   # so viele Sounds können gleichzeitig laufen
 var _last_variant: Dictionary = {}   # Name -> zuletzt gespielte Variante
+
 
 var sfx_volume_db: Dictionary = {
 	"hit": -6.0,
@@ -95,7 +99,21 @@ func _ready() -> void:
 		var player := AudioStreamPlayer.new()
 		add_child(player)
 		_players.append(player)
+	_music_player = AudioStreamPlayer.new()
+	add_child(_music_player)
 
+func play_music(stream: AudioStream, volume_db: float = 0.0) -> void:
+	if _current_music == stream and _music_player.playing:
+		return   # läuft schon, nicht neu starten
+	_current_music = stream
+	_music_player.stream = stream
+	_music_player.volume_db = volume_db
+	_music_player.play()
+
+
+func stop_music() -> void:
+	_music_player.stop()
+	_current_music = null
 
 func play_sfx(sfx_name: String, pitch_variation: float = 0.08, volume_db: float = 0.0) -> AudioStreamPlayer:
 	if not sfx.has(sfx_name):

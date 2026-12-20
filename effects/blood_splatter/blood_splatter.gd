@@ -1,14 +1,8 @@
-[gd_scene format=3 uid="uid://bg6570k0r302k"]
+extends AnimatedSprite2D
 
-[ext_resource type="SpriteFrames" uid="uid://1rrrc0wwcbun" path="res://effects/blood_splatter/blood_splatter.pxo" id="1_st8hb"]
+const SPLATTER_ANIMATIONS := ["splatter01", "splatter02", "splatter03","splatter04","splatter05","splatter06"]
 
-[sub_resource type="GDScript" id="GDScript_chlwr"]
-resource_name = "blood_splatter"
-script/source = "extends AnimatedSprite2D
-
-const SPLATTER_ANIMATIONS := [\"splatter01\", \"splatter02\", \"splatter03\",\"splatter04\",\"splatter05\",\"splatter06\"]
-
-@export_group(\"Stain Rotation\")
+@export_group("Stain Rotation")
 @export var rotation_from_left_start: float = -2.0     # Biss kam von links
 @export var rotation_from_left_end: float = -25.0
 @export var rotation_from_right_start: float = 25.0   # Biss kam von rechts
@@ -68,18 +62,10 @@ func _is_over_no_stain_zone(world_pos: Vector2) -> bool:
 	query.collide_with_bodies = false
 
 	var hits: Array[Dictionary] = get_world_2d().direct_space_state.intersect_shape(query)
-#	print(\"Fleck-Check bei \", world_pos, \" | Treffer gesamt: \", hits.size())
+#	print("Fleck-Check bei ", world_pos, " | Treffer gesamt: ", hits.size())
 	for hit in hits:
-		var collider: Object = hit[\"collider\"]
-		if collider is Node and (collider as Node).is_in_group(\"no_stain_zone\"):
-#			print(\"  -> in Sperrzone, kein Fleck\")
+		var collider: Object = hit["collider"]
+		if collider is Node and (collider as Node).is_in_group("no_stain_zone"):
+#			print("  -> in Sperrzone, kein Fleck")
 			return true
 	return false
-"
-
-[node name="BloodSplatter" type="AnimatedSprite2D" unique_id=1011755379]
-z_index = 100
-sprite_frames = ExtResource("1_st8hb")
-animation = &"splatter01"
-script = SubResource("GDScript_chlwr")
-stain_offset_y_max = 10

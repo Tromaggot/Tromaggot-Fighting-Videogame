@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://bg6570k0r302k"]
+
+[ext_resource type="SpriteFrames" uid="uid://1rrrc0wwcbun" path="res://effects/blood_splatter/blood_splatter.pxo" id="1_st8hb"]
+[ext_resource type="Script" uid="uid://dnvdikem82g2w" path="res://effects/blood_splatter/blood_splatter.gd" id="2_p6h70"]
+
+[node name="BloodSplatter" type="AnimatedSprite2D" unique_id=1011755379]
+z_index = 100
+sprite_frames = ExtResource("1_st8hb")
+animation = &"splatter01"
+script = ExtResource("2_p6h70")
+stain_offset_y_max = 10
