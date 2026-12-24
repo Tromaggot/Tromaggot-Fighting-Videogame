@@ -5,10 +5,8 @@
 [ext_resource type="SpriteFrames" uid="uid://c5hgls28xb0te" path="res://scenes/battle/litte_maggot_fight/background/little_maggot_fight_background.pxo" id="1_vsjvb"]
 [ext_resource type="SpriteFrames" uid="uid://i387g61ridyn" path="res://scenes/battle/litte_maggot_fight/background/rohrboden.pxo" id="2_0xtja"]
 [ext_resource type="Texture2D" uid="uid://b8tchfqets8iv" path="res://scenes/battle/litte_maggot_fight/background/dark_pipe.png" id="2_488k2"]
-[ext_resource type="Texture2D" uid="uid://ieffb40ptno1" path="res://characters/player/tromaggot_small/tromaggot_head_white_mouth_closed_64x64.png" id="5_gm0fg"]
 [ext_resource type="SpriteFrames" uid="uid://cto1icfobxqc6" path="res://characters/player/player_sprites/tromaggotLittleWhite_injured_00.pxo" id="5_ug12j"]
 [ext_resource type="SpriteFrames" uid="uid://8a78f46jvb46" path="res://characters/player/player_sprites/tromaggotLittleWhite_death.pxo" id="6_qwwbc"]
-[ext_resource type="Texture2D" uid="uid://bpqngq6uxfe4r" path="res://characters/player/tromaggot_small/tromaggot_head_white_mouth_open_64x64.png" id="6_tjjtg"]
 [ext_resource type="SpriteFrames" uid="uid://ki8026kavbft" path="res://characters/player/player_sprites/tromaggotLittleWhite_injured_01.pxo" id="6_v2jwp"]
 [ext_resource type="SpriteFrames" uid="uid://yso03qdmlr2h" path="res://characters/player/player_sprites/tromaggotLittleWhite_injured_02.pxo" id="7_84yk3"]
 [ext_resource type="SpriteFrames" uid="uid://83naa8bjsqi7" path="res://characters/player/player_sprites/tromaggotLittleWhite_injured_03.pxo" id="8_84yk3"]
@@ -17,6 +15,8 @@
 [ext_resource type="Texture2D" uid="uid://bqb6kci7q51iv" path="res://characters/player/player_sprites/tail_piece.pxo" id="11_pumro"]
 [ext_resource type="PackedScene" uid="uid://q7l3qu7guax6" path="res://effects/blood_splatter/blood_pool.tscn" id="11_ug12j"]
 [ext_resource type="PackedScene" uid="uid://vehm2tfj3077" path="res://effects/blood_splatter/death_blood_pool.tscn" id="13_g3ayg"]
+[ext_resource type="PackedScene" uid="uid://cho5xptg6iyjk" path="res://scenes/camera/follow_camera.tscn" id="16_3jblo"]
+[ext_resource type="PackedScene" uid="uid://mb7wyml0ib5j" path="res://ui/touch_controls/touch_controls.tscn" id="16_g3ayg"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_qwwbc"]
 size = Vector2(267, 15)
@@ -76,60 +76,6 @@ radius = 14.142136
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_u03w2"]
 radius = 14.0
-
-[sub_resource type="GDScript" id="GDScript_ndxi2"]
-resource_name = "camera_follow"
-script/source = "extends Camera2D
-
-@export var target: Node2D            # Spieler 1 (maggot), primäres Ziel
-@export var target2: Node2D           # Spieler 2, zieht die Kamera mit
-@export var edge_margin: float = 24.0 # Mindestabstand zum Bildrand, in Pixeln
-
-
-func _process(_delta: float) -> void:
-	var primary: Node2D = _get_primary()
-	if primary == null:
-		return
-
-	var half_w: float = get_viewport_rect().size.x / zoom.x / 2.0
-	var px: float = primary.global_position.x
-	var cx: float = px   # Standard: Kamera folgt dem primären Spieler
-
-	var secondary: Node2D = _get_secondary(primary)
-	if secondary != null:
-		var sx: float = secondary.global_position.x
-
-		# Kamera so weit zu Spieler 2 hin verschieben, dass er im Bild bleibt
-		var upper: float = sx - edge_margin - offset.x + half_w
-		var lower: float = sx + edge_margin - offset.x - half_w
-		cx = clampf(cx, lower, upper)
-
-		# Spieler 1 darf dabei nie aus dem Bild verschwinden
-		var min_cx: float = px - offset.x - half_w + edge_margin
-		var max_cx: float = px - offset.x + half_w - edge_margin
-		cx = clampf(cx, min_cx, max_cx)
-
-	global_position.x = cx
-
-
-func _is_alive(node: Node2D) -> bool:
-	if node == null:
-		return false
-	return not (\"is_dead\" in node and node.is_dead)
-
-
-func _get_primary() -> Node2D:
-	if _is_alive(target):
-		return target
-	if _is_alive(target2):
-		return target2
-	return null
-
-
-func _get_secondary(primary: Node2D) -> Node2D:
-	var other: Node2D = target2 if primary == target else target
-	return other if _is_alive(other) else null
-"
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_77px3"]
 radius = 19.026299
@@ -325,50 +271,10 @@ death_pool_offset = Vector2(0, 11)
 tail_piece_texture = ExtResource("11_pumro")
 tail_piece_rotation_degrees = 15.0
 
-[node name="Camera2D" type="Camera2D" parent="." unique_id=68068334 node_paths=PackedStringArray("target", "target2")]
+[node name="Camera2D" parent="." unique_id=1071256334 node_paths=PackedStringArray("target", "target2") instance=ExtResource("16_3jblo")]
 position = Vector2(118, -63)
-offset = Vector2(110, 15)
-zoom = Vector2(1.06, 1.06)
-limit_left = -219
-limit_top = -37
-limit_right = 581
-limit_bottom = 160
-limit_smoothed = true
-position_smoothing_enabled = true
-drag_horizontal_offset = -1.0
-drag_vertical_offset = -0.18
-drag_right_margin = 0.06
-drag_bottom_margin = 0.04
-script = SubResource("GDScript_ndxi2")
 target = NodePath("../maggot")
 target2 = NodePath("../Player2")
-
-[node name="Control" type="Control" parent="." unique_id=442560925]
-layout_mode = 3
-anchors_preset = 0
-offset_right = 40.0
-offset_bottom = 40.0
-
-[node name="CanvasLayer" type="CanvasLayer" parent="Control" unique_id=952391040]
-
-[node name="VirtualJoystick" type="VirtualJoystick" parent="Control/CanvasLayer" unique_id=528437472]
-offset_left = 19.0
-offset_top = 118.0
-offset_right = 59.0
-offset_bottom = 158.0
-action_left = &"left"
-action_right = &"right"
-action_up = &"up"
-action_down = &"down"
-visibility_mode = 1
-
-[node name="TouchControls" type="CanvasLayer" parent="." unique_id=1148896124]
-
-[node name="FireButton" type="TouchScreenButton" parent="TouchControls" unique_id=1735055576]
-position = Vector2(248, 120)
-texture_normal = ExtResource("5_gm0fg")
-texture_pressed = ExtResource("6_tjjtg")
-action = "fire"
 
 [node name="Player2" parent="." unique_id=1755591560 instance=ExtResource("1_b3fep")]
 z_index = 2
@@ -459,3 +365,5 @@ shape = SubResource("RectangleShape2D_fcvv1")
 visible = false
 position = Vector2(535.5, 70)
 shape = SubResource("RectangleShape2D_u03w2")
+
+[node name="TouchUI" parent="." unique_id=2088615945 instance=ExtResource("16_g3ayg")]

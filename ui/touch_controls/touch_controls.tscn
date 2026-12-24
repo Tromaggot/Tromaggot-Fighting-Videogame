@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://mb7wyml0ib5j"]
+
+[ext_resource type="Texture2D" uid="uid://ieffb40ptno1" path="res://characters/player/tromaggot_small/tromaggot_head_white_mouth_closed_64x64.png" id="1_mttxp"]
+[ext_resource type="Texture2D" uid="uid://bpqngq6uxfe4r" path="res://characters/player/tromaggot_small/tromaggot_head_white_mouth_open_64x64.png" id="2_ar0tc"]
+
+[node name="TouchUI" type="Node" unique_id=2088615945]
+
+[node name="Control" type="Control" parent="." unique_id=538989071]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="CanvasLayer" type="CanvasLayer" parent="Control" unique_id=1470707873]
+
+[node name="VirtualJoystick" type="VirtualJoystick" parent="Control/CanvasLayer" unique_id=1401787507]
+offset_left = 19.0
+offset_top = 118.0
+offset_right = 59.0
+offset_bottom = 158.0
+action_left = &"left"
+action_right = &"right"
+action_up = &"up"
+action_down = &"down"
+visibility_mode = 1
+
+[node name="TouchControls" type="CanvasLayer" parent="." unique_id=1692430164]
+
+[node name="FireButton" type="TouchScreenButton" parent="TouchControls" unique_id=2034327863]
+position = Vector2(248, 120)
+texture_normal = ExtResource("1_mttxp")
+texture_pressed = ExtResource("2_ar0tc")
+action = "fire"
