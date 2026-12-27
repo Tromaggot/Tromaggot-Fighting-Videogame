@@ -102,6 +102,7 @@ var _corpse_tween: Tween
 @onready var animated_sprite: AnimatedSprite2D = $WhiteLittleMaggot
 @onready var collision_standing: CollisionShape2D = $CollisionShape2D
 @onready var collision_crouching: CollisionShape2D = $CollisionShape2D_crouch
+@onready var collision_tube: CollisionShape2D = get_node_or_null(\"CollisionShape2D_tube\") as CollisionShape2D
 
 @export_group(\"Damage\")
 @export var injury_stage_hits: Array[int] = [3, 6, 9, 12, 15, 17]       # Treffer, ab denen Stufe 1 bis 5 beginnt
@@ -115,9 +116,10 @@ var _corpse_tween: Tween
 @export var almost_dead_jump_sound_from_stage: int = 5   # ab dieser Verletzungsstufe klingt der Sprung nach letzter Kraft
 
 @export_group(\"Fall Sound\")
-@export var fall_sound_y: float = 120.0   # ab dieser Y-Position fällt der Charakter \"ins Leere\" und das Pfeifen startet
-
+@export var fall_sound_drop: float = 25.0   # so tief unter der letzten Standfläche beginnt das Pfeifen
+var last_floor_y: float = 0.0
 var fall_sound_played: bool = false
+
 
 @export_group(\"Blood Pool\")
 @export var blood_pool_scene: PackedScene
@@ -161,6 +163,56 @@ var corpse_trail_streaks: Array[Node] = []
 @export var track_offset: Vector2 = Vector2(0, 1)   # fein einstellen, wie bei der Corpse-Spur
 @export var track_probe_depth: float = 40.0     # so weit nach unten wird der Boden gesucht
 @export var track_max_streaks: int = 40
+
+@export_group(\"Tube Start\")
+@export var start_in_tube: bool = false
+@export var tube_rotation_degrees: float = -90.0            # -90 = Kopf nach oben (Wurm schaut nach rechts)
+@export var tube_sprite_offset: Vector2 = Vector2.ZERO      # Feinjustage der Grafik im Glas
+@export var tube_animation: String = \"tube_idle\"               # Basisname, bei eigener Grafik z. B. \"tube_idle\"
+@export var tube_exit_velocity: Vector2 = Vector2(50, -330) # Sprung aus dem Glas, x wird je nach Richtung gespiegelt
+var tube_facing_left: bool = false
+@export var tube_rim_offset_y: float = -45.0   # Höhe des Glasrands relativ zur Oberfläche (negativ = höher)
+@export var tube_down_animation: String = \"tube_down\"
+@export var tube_turn_max_time: float = 0.6   # Sicherheit: so lange darf eine Drehung höchstens dauern
+@export var tube_inner_half_width: float = 10.0   # halbe Innenbreite des Glases
+var tube_can_reenter: bool = false
+
+var tube_center_x: float = 0.0
+var tube_was_entered: bool = false
+var tube_turning: bool = false
+var tube_turn_to_left: bool = false
+var tube_turn_timer: float = 0.0
+var tube_rim_y: float = 0.0
+var tube_exit_lock: bool = false
+
+@export_group(\"Tube Liquid\")
+@export var tube_wave_shader: Shader
+@export var tube_wave_amplitude: float = 1.0        # in Pixeln
+@export var tube_wave_speed: float = 3.0
+@export var tube_wave_frequency: float = 0.35
+@export var tube_liquid_tint_strength: float = 0.0  # 0 = nur der Layer färbt, mehr färbt zusätzlich den Wurm selbst
+@export var tube_inside_z_index: int = 3    # im Glas: hinter dem grünen Layer
+@export var tube_outside_z_index: int = 5   # nach dem Ausstieg: vor dem grünen Layer
+@export var tube_foreground_fade_time: float = 0.2   # 0 = sofort aus
+
+var _fg_tween: Tween
+
+@export_group(\"Tube Swim\")
+@export var tube_surface_offset_y: float = -60.0   # Flüssigkeitsoberfläche relativ zur Startposition (negativ = höher)
+@export var tube_swim_impulse: float = 90.0        # Aufwärtsschub pro Druck auf \"up\"
+@export var tube_sink_gravity: float = 140.0       # wie stark er in der Flüssigkeit nach unten gezogen wird
+@export var tube_sink_max_speed: float = 30.0      # maximale Sinkgeschwindigkeit
+@export var tube_exit_margin: float = 8.0          # so nah an der Oberfläche darf er hinausspringen
+@export var tube_swim_min_speed: float = 5.0   # ab dieser Aufwärtsgeschwindigkeit läuft die Schwimm-Animation
+@export var tube_hop_velocity: float = 150.0   # Hüpfer an der Oberfläche bei geschlossenem Mund, muss unter dem Glasrand bleiben
+@export var tube_hop_headroom: float = 4.0     # so weit über der Oberfläche ist kein weiterer Hüpfer mehr möglich
+@export var tube_down_sink_multiplier: float = 2.5   # so viel schneller sinkt er, solange \"down\" gehalten wird
+
+var tube_swim_restart: bool = false
+var _missing_anims: Dictionary = {}
+var tube_surface_y: float = 0.0
+
+var is_in_tube: bool = false
 
 var wet_remaining: float = 0.0
 var wet_distance_accum: float = 0.0
@@ -216,26 +268,40 @@ const BloodSplatterScene := preload(\"res://effects/blood_splatter/blood_splatte
 
 func _ready() -> void:
 	z_index = 3
+	last_floor_y = global_position.y
 	animated_sprite.animation_finished.connect(_on_animation_finished)
 	if collision_corpse != null:
 		collision_corpse.disabled = true
+	if collision_tube != null:
+		collision_tube.disabled = true
+	if start_in_tube:
+		enter_tube()
 	add_to_group(\"players\")
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		_dead_physics(delta)
 		return  # tote Charaktere reagieren nicht mehr auf Input
-
+		
+	if is_in_tube:
+		_tube_physics(delta)
+		return
 	var mouth_open := Input.is_action_pressed(input_fire)
 
 	# Bewegungsrichtung VOR dem Springen-Check ermitteln, da wir sie fürs Biss-Erkennen brauchen
 	var direction := Input.get_axis(input_left, input_right)
-
+	if tube_exit_lock:
+		if global_position.y < tube_rim_y or (is_on_floor() and velocity.y >= 0.0):
+			tube_exit_lock = false
+			z_index = tube_outside_z_index
+			if not tube_can_reenter:
+				_set_tube_foreground_visible(false)   # mit Richtung ausgestiegen: Rand weg
+		else:
+			direction = 0.0
+	_check_tube_reentry()
+	if is_in_tube:
+		return   # den Rest dieses Frames nicht mehr ausführen, die Röhren-Physik übernimmt im nächsten
 	
-	# Mund geht zu: den Mund-auf-Sound sofort abbrechen
-	if Input.is_action_just_released(input_fire):
-		AudioManager.stop_sfx(mouth_open_player, \"mouth_open\")
-		mouth_open_player = null	
 	
 	# --- Sprung-Anlauf abarbeiten, falls gerade aktiv ---
 	if is_jump_starting:
@@ -291,22 +357,13 @@ func _physics_process(delta: float) -> void:
 	# (nicht im Block-Zustand, beim Sprung-Anlauf oder in der Betäubung)
 	if Input.is_action_just_released(input_fire) and not is_blocking and not is_jump_starting and not is_hit_reacting:
 		if is_landing:
-			is_landing = false      # ein Biss beendet die Landung
+			is_landing = false
 			landing_variant = \"\"
 		is_biting = true
 		bite_variant = _get_movement_state(direction)
 		bite_restart_pending = true
 		bite_hit_checked = false
-		
-		if Input.is_action_just_released(input_fire) and not is_blocking and not is_jump_starting and not is_hit_reacting:
-			if is_landing:
-				is_landing = false
-				landing_variant = \"\"
-			is_biting = true
-			bite_variant = _get_movement_state(direction)
-			bite_restart_pending = true
-			bite_hit_checked = false
-			AudioManager.play_sfx(\"bite\")
+		AudioManager.play_sfx(\"bite\")
 		
 	# Sprung auslösen: statt sofort velocity.y zu setzen, erst die Anlauf-Phase starten
 	if Input.is_action_just_pressed(input_up) and is_on_floor() and not is_crouching and not is_landing and not is_biting and not is_jump_starting and _can_jump_with_injury():
@@ -572,6 +629,9 @@ func _on_animation_finished() -> void:
 		if animated_sprite.animation == &\"death\":
 			death_anim_finished = true
 		return
+	if tube_turning:
+		_finish_tube_turn()
+		return
 	if is_landing:
 		is_landing = false
 		landing_variant = \"\"
@@ -699,6 +759,7 @@ func _check_above_bite_landing(delta: float) -> void:
 func receive_hit(from_position: Vector2 = global_position) -> void:
 	if is_dead:
 		_receive_hit_as_corpse(from_position)
+		return
 	if is_hit_reacting:
 		return
 		
@@ -1027,6 +1088,16 @@ func _get_ground_point() -> Variant:
 		return null
 	return hit[\"position\"]
 
+func _apply_tube_facing() -> void:
+	# Bei einer Drehung um 90° (tube_rotation_degrees = ±90) liegt die Bildschirm-Links/Rechts-Achse
+	# auf der lokalen Y-Achse, dort spiegelt flip_v. Bei einer aufrecht gezeichneten Grafik spiegelt flip_h.
+	var rotated_sideways: bool = absf(sin(animated_sprite.rotation)) > 0.5
+	if rotated_sideways:
+		animated_sprite.flip_h = false
+		animated_sprite.flip_v = tube_facing_left
+	else:
+		animated_sprite.flip_v = false
+		animated_sprite.flip_h = tube_facing_left
 
 func _spawn_track_streak(fade: float) -> void:
 	var ground: Variant = _get_ground_point()
@@ -1055,11 +1126,241 @@ func _tip_over_corpse(direction: float) -> void:
 	_corpse_tween.tween_callback(func() -> void: corpse_tipping = false)
 
 func _check_fall_sound() -> void:
+	if is_on_floor():
+		last_floor_y = global_position.y
+		fall_sound_played = false
+		return
 	if fall_sound_played:
 		return
-	if global_position.y > fall_sound_y and velocity.y > 0.0:
+	if velocity.y > 0.0 and global_position.y > last_floor_y + fall_sound_drop:
 		fall_sound_played = true
 		AudioManager.play_sfx(\"fall\")
+
+func enter_tube(reenter: bool = false) -> void:
+	tube_can_reenter = false
+	is_in_tube = true
+	tube_turning = false
+	tube_exit_lock = false
+	tube_swim_restart = false
+
+	# Zustände aus der Luft beenden
+	is_biting = false
+	is_landing = false
+	is_jump_starting = false
+	is_block_starting = false
+	is_hit_reacting = false
+	is_crouching = false
+
+	if reenter:
+		velocity.x = 0.0   # fällt mit der bisherigen Geschwindigkeit weiter ins Glas
+	else:
+		velocity = Vector2.ZERO
+		tube_was_entered = true
+		tube_facing_left = false
+		tube_center_x = global_position.x
+		tube_surface_y = global_position.y + tube_surface_offset_y
+		tube_rim_y = tube_surface_y + tube_rim_offset_y
+
+	collision_crouching.disabled = true
+	if collision_tube != null:
+		collision_standing.disabled = true
+		collision_tube.disabled = false
+
+	# Der Glasboden gilt wieder
+	for node in get_tree().get_nodes_in_group(\"tube_floor\"):
+		if node is CollisionShape2D:
+			(node as CollisionShape2D).set_deferred(\"disabled\", false)
+
+	animated_sprite.rotation = deg_to_rad(tube_rotation_degrees)
+	animated_sprite.offset = tube_sprite_offset
+	_apply_tube_facing()
+
+	if tube_wave_shader != null:
+		var mat := ShaderMaterial.new()
+		mat.shader = tube_wave_shader
+		mat.set_shader_parameter(\"surface_y\", tube_surface_y)
+		mat.set_shader_parameter(\"amplitude_px\", tube_wave_amplitude)
+		mat.set_shader_parameter(\"wave_speed\", tube_wave_speed)
+		mat.set_shader_parameter(\"wave_freq\", tube_wave_frequency)
+		mat.set_shader_parameter(\"tint_strength\", tube_liquid_tint_strength)
+		animated_sprite.material = mat
+
+	z_index = tube_inside_z_index
+	_set_tube_foreground_visible(true)
+
+func _check_tube_reentry() -> void:
+	if is_in_tube or is_dead or not tube_can_reenter:
+		return
+	if tube_exit_lock:
+		return   # solange er noch im Hals steckt, bleibt alles wie es ist
+
+	# Landung oder Richtungstaste in der Luft: der Wurm bleibt endgültig draußen
+	if is_on_floor() or Input.get_axis(input_left, input_right) != 0.0:
+		tube_can_reenter = false
+		_set_tube_foreground_visible(false)
+		return
+
+	if velocity.y <= 0.0:
+		return   # nur im Fall
+	if global_position.y <= tube_rim_y:
+		return   # noch über dem Glasrand
+	if absf(global_position.x - tube_center_x) > tube_inner_half_width:
+		return   # neben dem Glas
+	enter_tube(true)
+
+func _tube_physics(delta: float) -> void:
+	var pressing_down: bool = Input.is_action_pressed(input_down)
+
+	# --- Sinken in der Flüssigkeit, mit down schneller ---
+	var in_liquid: bool = global_position.y > tube_surface_y
+	if in_liquid:
+		var max_sink: float = tube_sink_max_speed * (tube_down_sink_multiplier if pressing_down else 1.0)
+		velocity.y = minf(velocity.y + tube_sink_gravity * delta, max_sink)
+	else:
+		velocity.y += gravity * delta
+
+	velocity.x = 0.0
+	animated_sprite.rotation = deg_to_rad(tube_rotation_degrees)
+	# --- Blickrichtung und Drehung ---
+	var tube_dir: float = Input.get_axis(input_left, input_right)
+	if tube_turning:
+		tube_turn_timer -= delta
+		if tube_turn_timer <= 0.0:
+			_finish_tube_turn()   # Sicherheitsnetz, falls das Signal nie kommt
+	else:
+		var wants_left: bool = tube_dir < 0.0
+		if tube_dir != 0.0 and wants_left != tube_facing_left:
+			_start_tube_turn(wants_left)
+		else:
+			_apply_tube_facing()
+
+	# --- Schwimmen, Hüpfen und Ausstieg ---
+	if Input.is_action_just_pressed(input_up):
+		var near_surface: bool = global_position.y <= tube_surface_y + tube_exit_margin
+		if near_surface and Input.is_action_pressed(input_fire):
+			exit_tube()
+			return
+		elif near_surface:
+			if global_position.y >= tube_surface_y - tube_hop_headroom:
+				velocity.y = -tube_hop_velocity
+				tube_swim_restart = true
+		else:
+			velocity.y = -tube_swim_impulse
+			tube_swim_restart = true
+
+	move_and_slide()
+	was_on_floor = is_on_floor()
+
+	var restart: bool = tube_swim_restart
+	tube_swim_restart = false
+
+	# --- Animation: die Drehung hat Vorrang ---
+	if tube_turning:
+		var turn_anim: String = _tube_turn_anim_name(tube_turn_to_left)
+		if animated_sprite.sprite_frames.has_animation(turn_anim) and animated_sprite.animation != turn_anim:
+			var keep_frame: int = animated_sprite.frame
+			animated_sprite.play(turn_anim)   # Mund wurde mitten in der Drehung gewechselt
+			animated_sprite.frame = mini(keep_frame, animated_sprite.sprite_frames.get_frame_count(turn_anim) - 1)
+		return
+
+	var suffix: String = \"_mouth_open\" if Input.is_action_pressed(input_fire) else \"_mouth_closed\"
+	var swimming_up: bool = velocity.y < -tube_swim_min_speed
+
+	var base: String = tube_animation
+	if pressing_down:
+		base = tube_down_animation
+	elif swimming_up:
+		base = \"tube_swim\"
+	var anim_name: String = base + suffix
+
+	if not animated_sprite.sprite_frames.has_animation(anim_name):
+		if not _missing_anims.has(anim_name):
+			_missing_anims[anim_name] = true
+			push_warning(\"Animation fehlt: \" + anim_name)
+		return
+
+	if restart and base == \"tube_swim\":
+		animated_sprite.play(anim_name)
+		animated_sprite.frame = 0
+	elif animated_sprite.animation != anim_name:
+		animated_sprite.play(anim_name)
+
+func _tube_turn_anim_name(to_left: bool) -> String:
+	var suffix: String = \"_mouth_open\" if Input.is_action_pressed(input_fire) else \"_mouth_closed\"
+	return (\"tube_turn_left\" if to_left else \"tube_turn_right\") + suffix
+
+func _set_tube_foreground_visible(show_it: bool) -> void:
+	if _fg_tween != null and _fg_tween.is_valid():
+		_fg_tween.kill()
+
+	var items: Array[CanvasItem] = []
+	for node in get_tree().get_nodes_in_group(\"tube_foreground\"):
+		var item := node as CanvasItem
+		if item != null:
+			items.append(item)
+	if items.is_empty():
+		return
+
+	if show_it:
+		for item in items:
+			item.visible = true
+	_fg_tween = create_tween().set_parallel(true)
+	for item in items:
+		_fg_tween.tween_property(item, \"modulate:a\", 1.0 if show_it else 0.0, tube_foreground_fade_time)
+	if not show_it:
+		_fg_tween.chain().tween_callback(func() -> void:
+			for item in items:
+				item.visible = false)
+
+func _start_tube_turn(to_left: bool) -> void:
+	var anim_name: String = _tube_turn_anim_name(to_left)
+	if not animated_sprite.sprite_frames.has_animation(anim_name):
+		tube_facing_left = to_left   # keine Dreh-Animation: sofort spiegeln
+		_apply_tube_facing()
+		return
+
+	tube_turning = true
+	tube_turn_to_left = to_left
+	tube_turn_timer = tube_turn_max_time
+	animated_sprite.flip_h = false   # die Dreh-Animationen sind schon für die Richtung gezeichnet
+	animated_sprite.flip_v = false
+	animated_sprite.play(anim_name)
+	animated_sprite.frame = 0
+
+
+func _finish_tube_turn() -> void:
+	tube_turning = false
+	tube_facing_left = tube_turn_to_left
+	_apply_tube_facing()
+
+func exit_tube() -> void:
+	if not is_in_tube:
+		return
+	is_in_tube = false
+	tube_turning = false
+	# Der Glasboden gilt nur, solange der Wurm im Glas ist
+	for node in get_tree().get_nodes_in_group(\"tube_floor\"):
+		if node is CollisionShape2D:
+			(node as CollisionShape2D).set_deferred(\"disabled\", true)
+	animated_sprite.material = null
+	z_index = tube_outside_z_index
+	
+	if collision_tube != null:
+		collision_tube.disabled = true
+	collision_standing.disabled = false
+	animated_sprite.offset = Vector2.ZERO
+
+	var held_dir: float = Input.get_axis(input_left, input_right)
+	tube_can_reenter = (held_dir == 0.0)   # nur ein senkrechter Sprung darf wieder ins Glas fallen
+
+	var dir: float = held_dir
+	if dir == 0.0:
+		dir = -1.0 if tube_facing_left else 1.0
+	animated_sprite.flip_v = false
+	animated_sprite.flip_h = dir < 0.0
+	velocity = Vector2(0.0, tube_exit_velocity.y)
+	tube_exit_lock = true
+	AudioManager.play_sfx(\"jump\")
 
 func update_animation(direction: float, mouth_open: bool) -> void:
 	# Bite-Animation ist schon fertig, das Flag hängt aber noch: Biss beenden
@@ -1148,6 +1449,9 @@ height = 28.0
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_i8rjo"]
 size = Vector2(16, 5)
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_6eexj"]
+size = Vector2(5, 18)
+
 [node name="maggot" type="CharacterBody2D" unique_id=863516334]
 platform_on_leave = 1
 script = SubResource("GDScript_uwrxv")
@@ -1171,3 +1475,7 @@ shape = SubResource("CapsuleShape2D_p0ndl")
 [node name="CollisionShape2D_corpse" type="CollisionShape2D" parent="." unique_id=2094481019]
 position = Vector2(-1, 7)
 shape = SubResource("RectangleShape2D_i8rjo")
+
+[node name="CollisionShape2D_tube" type="CollisionShape2D" parent="." unique_id=587039076]
+position = Vector2(-1.5, 1)
+shape = SubResource("RectangleShape2D_6eexj")

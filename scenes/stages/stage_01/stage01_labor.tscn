@@ -4,8 +4,11 @@
 [ext_resource type="PackedScene" uid="uid://b4e7tddmr4bs1" path="res://characters/player/tromaggot_small/tromaggot_small.tscn" id="2_iywne"]
 [ext_resource type="SpriteFrames" uid="uid://cfjdp1m645nmw" path="res://scenes/stages/stage_01/stage01_background.pxo" id="2_u5sy4"]
 [ext_resource type="SpriteFrames" uid="uid://bpk6cw6txj8pt" path="res://scenes/stages/stage_01/tableplattform.pxo" id="3_gee14"]
+[ext_resource type="Shader" uid="uid://coij1cxmclvk5" path="res://shaders/tube_wave.gdshader" id="4_nufek"]
 [ext_resource type="PackedScene" uid="uid://mb7wyml0ib5j" path="res://ui/touch_controls/touch_controls.tscn" id="5_1eodg"]
 [ext_resource type="PackedScene" uid="uid://cho5xptg6iyjk" path="res://scenes/camera/follow_camera.tscn" id="6_pv4ek"]
+[ext_resource type="SpriteFrames" uid="uid://b5q5qgklh3p7j" path="res://scenes/stages/stage_01/reagenzglas.pxo" id="7_015dp"]
+[ext_resource type="SpriteFrames" uid="uid://b503w7osp6rm" path="res://scenes/stages/stage_01/reagenzglas_foreground.pxo" id="9_6sbci"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_u5sy4"]
 size = Vector2(361, 62.5)
@@ -47,6 +50,9 @@ radius = 22.0
 [sub_resource type="CircleShape2D" id="CircleShape2D_nanj3"]
 radius = 14.866069
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_6eexj"]
+size = Vector2(16, 7)
+
 [node name="stage01_labor" type="Node2D" unique_id=279775185]
 script = ExtResource("1_p57ef")
 
@@ -60,7 +66,13 @@ sprite_frames = ExtResource("2_u5sy4")
 speed_scale = 1.255
 
 [node name="maggot" parent="." unique_id=863516334 instance=ExtResource("2_iywne")]
-position = Vector2(81, 6)
+position = Vector2(54, 112)
+start_in_tube = true
+tube_exit_velocity = Vector2(50, -340)
+tube_wave_shader = ExtResource("4_nufek")
+tube_surface_offset_y = -30.0
+tube_swim_impulse = 30.0
+tube_swim_min_speed = 1.0
 
 [node name="ground" type="StaticBody2D" parent="." unique_id=1036528464]
 
@@ -121,8 +133,61 @@ shape = SubResource("CircleShape2D_fk34u")
 position = Vector2(373, 155)
 shape = SubResource("CircleShape2D_nanj3")
 
+[node name="tubefloor" type="CollisionShape2D" parent="ground" unique_id=139901228 groups=["tube_floor"]]
+position = Vector2(54, 126)
+shape = SubResource("RectangleShape2D_6eexj")
+
 [node name="TouchUI" parent="." unique_id=2088615945 instance=ExtResource("5_1eodg")]
 
 [node name="Camera2D" parent="." unique_id=1071256334 node_paths=PackedStringArray("target") instance=ExtResource("6_pv4ek")]
 offset = Vector2(70, 60)
 target = NodePath("../maggot")
+
+[node name="reagenzglas" type="AnimatedSprite2D" parent="." unique_id=1847074683]
+position = Vector2(54.25, 86.75)
+scale = Vector2(0.6318182, 0.659375)
+sprite_frames = ExtResource("7_015dp")
+animation = &"glas"
+autoplay = "glas"
+
+[node name="reagenzglasForeground" type="AnimatedSprite2D" parent="." unique_id=1139675846 groups=["tube_foreground"]]
+z_index = 5
+position = Vector2(54.25, 86.75)
+scale = Vector2(0.6318182, 0.659375)
+sprite_frames = ExtResource("9_6sbci")
+
+[node name="LiquidTint" type="ColorRect" parent="." unique_id=453886657]
+z_index = 4
+offset_left = 46.0
+offset_top = 70.0
+offset_right = 62.0
+offset_bottom = 123.0
+mouse_filter = 2
+color = Color(0.34901962, 0.8509804, 0.5019608, 0.5254902)
+
+[node name="LiquidTint2" type="ColorRect" parent="." unique_id=1026987752]
+z_index = 4
+offset_left = 48.0
+offset_top = 123.0
+offset_right = 60.0
+offset_bottom = 125.0
+mouse_filter = 2
+color = Color(0.34901962, 0.8509804, 0.5019608, 0.5254902)
+
+[node name="LiquidTint3" type="ColorRect" parent="." unique_id=58043686]
+z_index = 4
+offset_left = 52.0
+offset_top = 126.0
+offset_right = 56.0
+offset_bottom = 127.0
+mouse_filter = 2
+color = Color(0.34901962, 0.8509804, 0.5019608, 0.5254902)
+
+[node name="LiquidTint4" type="ColorRect" parent="." unique_id=1848650103]
+z_index = 4
+offset_left = 51.0
+offset_top = 125.0
+offset_right = 57.0
+offset_bottom = 127.0
+mouse_filter = 2
+color = Color(0.34901962, 0.8509804, 0.5019608, 0.5254902)
