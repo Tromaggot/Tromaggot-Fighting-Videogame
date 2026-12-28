@@ -6,9 +6,16 @@
 [ext_resource type="SpriteFrames" uid="uid://bpk6cw6txj8pt" path="res://scenes/stages/stage_01/tableplattform.pxo" id="3_gee14"]
 [ext_resource type="Shader" uid="uid://coij1cxmclvk5" path="res://shaders/tube_wave.gdshader" id="4_nufek"]
 [ext_resource type="PackedScene" uid="uid://mb7wyml0ib5j" path="res://ui/touch_controls/touch_controls.tscn" id="5_1eodg"]
+[ext_resource type="PackedScene" uid="uid://dhohsbtfodo7b" path="res://effects/slime_effects/liquid_splash.tscn" id="5_j84rw"]
 [ext_resource type="PackedScene" uid="uid://cho5xptg6iyjk" path="res://scenes/camera/follow_camera.tscn" id="6_pv4ek"]
 [ext_resource type="SpriteFrames" uid="uid://b5q5qgklh3p7j" path="res://scenes/stages/stage_01/reagenzglas.pxo" id="7_015dp"]
+[ext_resource type="SpriteFrames" uid="uid://bpen61ynoqb4p" path="res://scenes/stages/stage_01/computer.pxo" id="7_l48fx"]
+[ext_resource type="SpriteFrames" uid="uid://duh233ygt6uwk" path="res://scenes/stages/stage_01/bunsenbrenner.pxo" id="8_eh3jo"]
 [ext_resource type="SpriteFrames" uid="uid://b503w7osp6rm" path="res://scenes/stages/stage_01/reagenzglas_foreground.pxo" id="9_6sbci"]
+[ext_resource type="Script" uid="uid://f7tl5yjrtbtv" path="res://effects/liquid_bubbles/liquid_bubbles.gd" id="10_13awu"]
+[ext_resource type="SpriteFrames" uid="uid://uslft5jbjpvl" path="res://scenes/stages/stage_01/bobbie.pxo" id="12_glm78"]
+[ext_resource type="SpriteFrames" uid="uid://cdfe47k7r4vdq" path="res://scenes/stages/stage_01/lappen.pxo" id="15_f3hee"]
+[ext_resource type="SpriteFrames" uid="uid://xnh040qcyfjr" path="res://scenes/stages/stage_01/table_plate.pxo" id="16_5sga7"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_u5sy4"]
 size = Vector2(361, 62.5)
@@ -21,7 +28,7 @@ height = 22.0
 radius = 15.033297
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_i8rjo"]
-size = Vector2(65, 11)
+size = Vector2(65, 10)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ktbhh"]
 size = Vector2(54, 7.5)
@@ -60,8 +67,9 @@ script = ExtResource("1_p57ef")
 scroll_scale = Vector2(0.2, 1)
 
 [node name="background" type="AnimatedSprite2D" parent="Parallax2D" unique_id=1318277604]
-position = Vector2(177.49998, 110)
-scale = Vector2(1.1715115, 0.9895834)
+z_index = -11
+position = Vector2(150.77834, 110)
+scale = Vector2(1.0209672, 0.9895834)
 sprite_frames = ExtResource("2_u5sy4")
 speed_scale = 1.255
 
@@ -70,9 +78,44 @@ position = Vector2(54, 112)
 start_in_tube = true
 tube_exit_velocity = Vector2(50, -340)
 tube_wave_shader = ExtResource("4_nufek")
+liquid_splash_scene = ExtResource("5_j84rw")
+liquid_splash_offset = Vector2(0, -18)
+out_splash_offset = Vector2(0, -18)
 tube_surface_offset_y = -30.0
 tube_swim_impulse = 30.0
 tube_swim_min_speed = 1.0
+
+[node name="Parallax2D2" type="Parallax2D" parent="." unique_id=962291224]
+z_index = 1
+scroll_scale = Vector2(0.5, 1)
+
+[node name="Bobbie" type="AnimatedSprite2D" parent="Parallax2D2" unique_id=1849954459]
+z_index = -4
+position = Vector2(-11, 116)
+sprite_frames = ExtResource("12_glm78")
+animation = &"bobbie"
+autoplay = "bobbie"
+
+[node name="Parallax2D3" type="Parallax2D" parent="." unique_id=748461045]
+scroll_scale = Vector2(0.3, 1)
+
+[node name="computer" type="AnimatedSprite2D" parent="Parallax2D3" unique_id=1027249946]
+z_index = -1
+position = Vector2(147, 113)
+sprite_frames = ExtResource("7_l48fx")
+animation = &"computer"
+autoplay = "computer"
+
+[node name="Parallax2D4" type="Parallax2D" parent="." unique_id=849779312]
+scroll_scale = Vector2(0.5, 1)
+
+[node name="brenner" type="AnimatedSprite2D" parent="Parallax2D4" unique_id=54278759]
+z_index = -1
+position = Vector2(337, 86)
+scale = Vector2(0.6923077, 0.60263157)
+sprite_frames = ExtResource("8_eh3jo")
+animation = &"brenner"
+autoplay = "brenner"
 
 [node name="ground" type="StaticBody2D" parent="." unique_id=1036528464]
 
@@ -80,6 +123,8 @@ tube_swim_min_speed = 1.0
 position = Vector2(195.00003, 162)
 scale = Vector2(0.76624405, 0.83653843)
 sprite_frames = ExtResource("3_gee14")
+animation = &"table"
+autoplay = "table"
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="ground" unique_id=1159748089]
 position = Vector2(195.5, 171.25)
@@ -90,11 +135,11 @@ position = Vector2(16, 151)
 shape = SubResource("CapsuleShape2D_i8rjo")
 
 [node name="CollisionShape2D3" type="CollisionShape2D" parent="ground" unique_id=854085847]
-position = Vector2(177, 148)
+position = Vector2(183.75, 148)
 shape = SubResource("CircleShape2D_6eexj")
 
 [node name="CollisionShape2D4" type="CollisionShape2D" parent="ground" unique_id=1738655221]
-position = Vector2(172.5, 142.5)
+position = Vector2(172.5, 143)
 shape = SubResource("RectangleShape2D_i8rjo")
 
 [node name="CollisionShape2D6" type="CollisionShape2D" parent="ground" unique_id=1021658580]
@@ -141,6 +186,7 @@ shape = SubResource("RectangleShape2D_6eexj")
 
 [node name="Camera2D" parent="." unique_id=1071256334 node_paths=PackedStringArray("target") instance=ExtResource("6_pv4ek")]
 offset = Vector2(70, 60)
+limit_right = 340
 target = NodePath("../maggot")
 
 [node name="reagenzglas" type="AnimatedSprite2D" parent="." unique_id=1847074683]
@@ -150,12 +196,6 @@ sprite_frames = ExtResource("7_015dp")
 animation = &"glas"
 autoplay = "glas"
 
-[node name="reagenzglasForeground" type="AnimatedSprite2D" parent="." unique_id=1139675846 groups=["tube_foreground"]]
-z_index = 5
-position = Vector2(54.25, 86.75)
-scale = Vector2(0.6318182, 0.659375)
-sprite_frames = ExtResource("9_6sbci")
-
 [node name="LiquidTint" type="ColorRect" parent="." unique_id=453886657]
 z_index = 4
 offset_left = 46.0
@@ -164,6 +204,20 @@ offset_right = 62.0
 offset_bottom = 123.0
 mouse_filter = 2
 color = Color(0.34901962, 0.8509804, 0.5019608, 0.5254902)
+
+[node name="LiquidBubbles" type="Node2D" parent="LiquidTint" unique_id=1398716613 node_paths=PackedStringArray("liquid_area")]
+z_index = 4
+position = Vector2(-46, -70)
+script = ExtResource("10_13awu")
+liquid_area = NodePath("..")
+
+[node name="reagenzglasForeground" type="AnimatedSprite2D" parent="." unique_id=1139675846]
+z_index = 10
+position = Vector2(54.25, 86.75)
+scale = Vector2(0.6318182, 0.659375)
+sprite_frames = ExtResource("9_6sbci")
+animation = &"glas"
+autoplay = "glas"
 
 [node name="LiquidTint2" type="ColorRect" parent="." unique_id=1026987752]
 z_index = 4
@@ -191,3 +245,24 @@ offset_right = 57.0
 offset_bottom = 127.0
 mouse_filter = 2
 color = Color(0.34901962, 0.8509804, 0.5019608, 0.5254902)
+
+[node name="GlassTint" type="ColorRect" parent="." unique_id=502136060]
+z_index = 4
+offset_left = 45.0
+offset_top = 42.0
+offset_right = 63.0
+offset_bottom = 70.0
+mouse_filter = 2
+color = Color(0.6, 0.8, 1, 0.42352942)
+
+[node name="lappen" type="AnimatedSprite2D" parent="." unique_id=400828373]
+z_index = 12
+position = Vector2(171.75, 138.125)
+scale = Vector2(0.8041667, 0.61805564)
+sprite_frames = ExtResource("15_f3hee")
+
+[node name="tischplatte" type="AnimatedSprite2D" parent="." unique_id=1378113003]
+z_index = -1
+position = Vector2(196.212, 133)
+scale = Vector2(1.1150466, 0.75)
+sprite_frames = ExtResource("16_5sga7")

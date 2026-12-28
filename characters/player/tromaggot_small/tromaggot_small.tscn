@@ -192,10 +192,14 @@ var tube_exit_lock: bool = false
 @export var tube_wave_frequency: float = 0.35
 @export var tube_liquid_tint_strength: float = 0.0  # 0 = nur der Layer färbt, mehr färbt zusätzlich den Wurm selbst
 @export var tube_inside_z_index: int = 3    # im Glas: hinter dem grünen Layer
-@export var tube_outside_z_index: int = 5   # nach dem Ausstieg: vor dem grünen Layer
-@export var tube_foreground_fade_time: float = 0.2   # 0 = sofort aus
+@export var tube_outside_z_index: int = 11   # nach dem Ausstieg: vor dem grünen Layer
 
-var _fg_tween: Tween
+@export_group(\"Liquid Splash\")
+@export var liquid_splash_scene: PackedScene
+@export var liquid_splash_offset: Vector2 = Vector2.ZERO   # Feinjustage relativ zur Wasserlinie
+@export var out_splash_offset: Vector2 = Vector2.ZERO   # Feinjustage für den Austritts-Spritzer
+@export var out_splash_on_hop: bool = true              # auch beim kleinen Hüpfer mit geschlossenem Mund
+var tube_splash_pending: bool = false
 
 @export_group(\"Tube Swim\")
 @export var tube_surface_offset_y: float = -60.0   # Flüssigkeitsoberfläche relativ zur Startposition (negativ = höher)
@@ -207,6 +211,7 @@ var _fg_tween: Tween
 @export var tube_hop_velocity: float = 150.0   # Hüpfer an der Oberfläche bei geschlossenem Mund, muss unter dem Glasrand bleiben
 @export var tube_hop_headroom: float = 4.0     # so weit über der Oberfläche ist kein weiterer Hüpfer mehr möglich
 @export var tube_down_sink_multiplier: float = 2.5   # so viel schneller sinkt er, solange \"down\" gehalten wird
+@export var tube_swim_press_advance: bool = true   # jeder Druck auf \"up\" schaltet einen Frame weiter
 
 var tube_swim_restart: bool = false
 var _missing_anims: Dictionary = {}
@@ -294,8 +299,6 @@ func _physics_process(delta: float) -> void:
 		if global_position.y < tube_rim_y or (is_on_floor() and velocity.y >= 0.0):
 			tube_exit_lock = false
 			z_index = tube_outside_z_index
-			if not tube_can_reenter:
-				_set_tube_foreground_visible(false)   # mit Richtung ausgestiegen: Rand weg
 		else:
 			direction = 0.0
 	_check_tube_reentry()
@@ -1153,7 +1156,9 @@ func enter_tube(reenter: bool = false) -> void:
 
 	if reenter:
 		velocity.x = 0.0   # fällt mit der bisherigen Geschwindigkeit weiter ins Glas
+		tube_splash_pending = true
 	else:
+		tube_splash_pending = false
 		velocity = Vector2.ZERO
 		tube_was_entered = true
 		tube_facing_left = false
@@ -1186,7 +1191,7 @@ func enter_tube(reenter: bool = false) -> void:
 		animated_sprite.material = mat
 
 	z_index = tube_inside_z_index
-	_set_tube_foreground_visible(true)
+
 
 func _check_tube_reentry() -> void:
 	if is_in_tube or is_dead or not tube_can_reenter:
@@ -1197,7 +1202,6 @@ func _check_tube_reentry() -> void:
 	# Landung oder Richtungstaste in der Luft: der Wurm bleibt endgültig draußen
 	if is_on_floor() or Input.get_axis(input_left, input_right) != 0.0:
 		tube_can_reenter = false
-		_set_tube_foreground_visible(false)
 		return
 
 	if velocity.y <= 0.0:
@@ -1244,11 +1248,16 @@ func _tube_physics(delta: float) -> void:
 			if global_position.y >= tube_surface_y - tube_hop_headroom:
 				velocity.y = -tube_hop_velocity
 				tube_swim_restart = true
+				if out_splash_on_hop:
+					_spawn_liquid_splash([\"out_splash01\"], out_splash_offset)
 		else:
 			velocity.y = -tube_swim_impulse
 			tube_swim_restart = true
 
 	move_and_slide()
+	if tube_splash_pending and global_position.y >= tube_surface_y:
+		tube_splash_pending = false
+		_spawn_liquid_splash([\"splash01\", \"splash02\"], liquid_splash_offset)
 	was_on_floor = is_on_floor()
 
 	var restart: bool = tube_swim_restart
@@ -1280,8 +1289,14 @@ func _tube_physics(delta: float) -> void:
 		return
 
 	if restart and base == \"tube_swim\":
-		animated_sprite.play(anim_name)
-		animated_sprite.frame = 0
+		var already_swimming: bool = animated_sprite.animation == anim_name and animated_sprite.is_playing()
+		if already_swimming:
+			if tube_swim_press_advance:
+				var frame_count: int = animated_sprite.sprite_frames.get_frame_count(anim_name)
+				animated_sprite.frame = (animated_sprite.frame + 1) % frame_count
+		else:
+			animated_sprite.play(anim_name)
+			animated_sprite.frame = 0   # frischer Start nach Ruhe oder Sinken
 	elif animated_sprite.animation != anim_name:
 		animated_sprite.play(anim_name)
 
@@ -1289,28 +1304,7 @@ func _tube_turn_anim_name(to_left: bool) -> String:
 	var suffix: String = \"_mouth_open\" if Input.is_action_pressed(input_fire) else \"_mouth_closed\"
 	return (\"tube_turn_left\" if to_left else \"tube_turn_right\") + suffix
 
-func _set_tube_foreground_visible(show_it: bool) -> void:
-	if _fg_tween != null and _fg_tween.is_valid():
-		_fg_tween.kill()
 
-	var items: Array[CanvasItem] = []
-	for node in get_tree().get_nodes_in_group(\"tube_foreground\"):
-		var item := node as CanvasItem
-		if item != null:
-			items.append(item)
-	if items.is_empty():
-		return
-
-	if show_it:
-		for item in items:
-			item.visible = true
-	_fg_tween = create_tween().set_parallel(true)
-	for item in items:
-		_fg_tween.tween_property(item, \"modulate:a\", 1.0 if show_it else 0.0, tube_foreground_fade_time)
-	if not show_it:
-		_fg_tween.chain().tween_callback(func() -> void:
-			for item in items:
-				item.visible = false)
 
 func _start_tube_turn(to_left: bool) -> void:
 	var anim_name: String = _tube_turn_anim_name(to_left)
@@ -1327,7 +1321,14 @@ func _start_tube_turn(to_left: bool) -> void:
 	animated_sprite.play(anim_name)
 	animated_sprite.frame = 0
 
-
+func _spawn_liquid_splash(animation_names: Array, offset: Vector2) -> void:
+	if liquid_splash_scene == null:
+		return
+	var splash := liquid_splash_scene.instantiate() as AnimatedSprite2D
+	splash.set(\"animation_choices\", animation_names)   # vor add_child setzen, sonst startet _ready schon
+	get_parent().add_child(splash)
+	splash.global_position = Vector2(global_position.x, tube_surface_y) + offset
+	
 func _finish_tube_turn() -> void:
 	tube_turning = false
 	tube_facing_left = tube_turn_to_left
@@ -1337,6 +1338,7 @@ func exit_tube() -> void:
 	if not is_in_tube:
 		return
 	is_in_tube = false
+	tube_splash_pending = false
 	tube_turning = false
 	# Der Glasboden gilt nur, solange der Wurm im Glas ist
 	for node in get_tree().get_nodes_in_group(\"tube_floor\"):
@@ -1358,6 +1360,7 @@ func exit_tube() -> void:
 		dir = -1.0 if tube_facing_left else 1.0
 	animated_sprite.flip_v = false
 	animated_sprite.flip_h = dir < 0.0
+	_spawn_liquid_splash([\"out_splash01\"], out_splash_offset)
 	velocity = Vector2(0.0, tube_exit_velocity.y)
 	tube_exit_lock = true
 	AudioManager.play_sfx(\"jump\")

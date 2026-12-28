@@ -1,0 +1,9 @@
+[gd_scene format=3 uid="uid://dhohsbtfodo7b"]
+
+[ext_resource type="SpriteFrames" uid="uid://bwuajvgtkxgox" path="res://effects/slime_effects/tube_liquid.pxo" id="1_us7pq"]
+[ext_resource type="Script" uid="uid://cmhk2v83t2422" path="res://effects/slime_effects/liquid_splash.gd" id="2_gwpxa"]
+
+[node name="LiquidSplash" type="AnimatedSprite2D" unique_id=707935879]
+sprite_frames = ExtResource("1_us7pq")
+animation = &"splash01"
+script = ExtResource("2_gwpxa")
