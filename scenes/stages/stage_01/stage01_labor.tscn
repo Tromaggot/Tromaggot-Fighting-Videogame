@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" uid="uid://dhohsbtfodo7b" path="res://effects/slime_effects/liquid_splash.tscn" id="5_j84rw"]
 [ext_resource type="PackedScene" uid="uid://cho5xptg6iyjk" path="res://scenes/camera/follow_camera.tscn" id="6_pv4ek"]
 [ext_resource type="SpriteFrames" uid="uid://b5q5qgklh3p7j" path="res://scenes/stages/stage_01/reagenzglas.pxo" id="7_015dp"]
+[ext_resource type="Shader" uid="uid://dmnewfr5yf8mg" path="res://shaders/soft_blur.gdshader" id="7_ci7t4"]
 [ext_resource type="SpriteFrames" uid="uid://bpen61ynoqb4p" path="res://scenes/stages/stage_01/computer.pxo" id="7_l48fx"]
 [ext_resource type="SpriteFrames" uid="uid://duh233ygt6uwk" path="res://scenes/stages/stage_01/bunsenbrenner.pxo" id="8_eh3jo"]
 [ext_resource type="SpriteFrames" uid="uid://b503w7osp6rm" path="res://scenes/stages/stage_01/reagenzglas_foreground.pxo" id="9_6sbci"]
@@ -16,6 +17,11 @@
 [ext_resource type="SpriteFrames" uid="uid://uslft5jbjpvl" path="res://scenes/stages/stage_01/bobbie.pxo" id="12_glm78"]
 [ext_resource type="SpriteFrames" uid="uid://cdfe47k7r4vdq" path="res://scenes/stages/stage_01/lappen.pxo" id="15_f3hee"]
 [ext_resource type="SpriteFrames" uid="uid://xnh040qcyfjr" path="res://scenes/stages/stage_01/table_plate.pxo" id="16_5sga7"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ci7t4"]
+shader = ExtResource("7_ci7t4")
+shader_parameter/amount = 0.4
+shader_parameter/opacity = 1.0
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_u5sy4"]
 size = Vector2(361, 62.5)
@@ -68,7 +74,7 @@ scroll_scale = Vector2(0.2, 1)
 
 [node name="background" type="AnimatedSprite2D" parent="Parallax2D" unique_id=1318277604]
 z_index = -11
-position = Vector2(150.77834, 110)
+position = Vector2(150.778, 98.25)
 scale = Vector2(1.0209672, 0.9895834)
 sprite_frames = ExtResource("2_u5sy4")
 speed_scale = 1.255
@@ -101,7 +107,8 @@ scroll_scale = Vector2(0.3, 1)
 
 [node name="computer" type="AnimatedSprite2D" parent="Parallax2D3" unique_id=1027249946]
 z_index = -1
-position = Vector2(147, 113)
+material = SubResource("ShaderMaterial_ci7t4")
+position = Vector2(149, 112)
 sprite_frames = ExtResource("7_l48fx")
 animation = &"computer"
 autoplay = "computer"
@@ -184,10 +191,15 @@ shape = SubResource("RectangleShape2D_6eexj")
 
 [node name="TouchUI" parent="." unique_id=2088615945 instance=ExtResource("5_1eodg")]
 
-[node name="Camera2D" parent="." unique_id=1071256334 node_paths=PackedStringArray("target") instance=ExtResource("6_pv4ek")]
+[node name="Camera2D" parent="." unique_id=1071256334 node_paths=PackedStringArray("target", "intro_focus") instance=ExtResource("6_pv4ek")]
 offset = Vector2(70, 60)
+limit_top = -43
 limit_right = 340
 target = NodePath("../maggot")
+intro_enabled = true
+intro_focus = NodePath("../TubeFocus")
+intro_zoom = 1.5
+intro_only_once = false
 
 [node name="reagenzglas" type="AnimatedSprite2D" parent="." unique_id=1847074683]
 position = Vector2(54.25, 86.75)
@@ -266,3 +278,6 @@ z_index = -1
 position = Vector2(196.212, 133)
 scale = Vector2(1.1150466, 0.75)
 sprite_frames = ExtResource("16_5sga7")
+
+[node name="TubeFocus" type="Marker2D" parent="." unique_id=659812808]
+position = Vector2(55, 69)

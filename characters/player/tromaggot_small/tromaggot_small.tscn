@@ -176,7 +176,7 @@ var tube_facing_left: bool = false
 @export var tube_turn_max_time: float = 0.6   # Sicherheit: so lange darf eine Drehung höchstens dauern
 @export var tube_inner_half_width: float = 10.0   # halbe Innenbreite des Glases
 var tube_can_reenter: bool = false
-
+@export var tube_exit_start_frame: int = 2   # Startframe von jump_up beim Ausstieg (0 = von vorn)
 var tube_center_x: float = 0.0
 var tube_was_entered: bool = false
 var tube_turning: bool = false
@@ -199,6 +199,8 @@ var tube_exit_lock: bool = false
 @export var liquid_splash_offset: Vector2 = Vector2.ZERO   # Feinjustage relativ zur Wasserlinie
 @export var out_splash_offset: Vector2 = Vector2.ZERO   # Feinjustage für den Austritts-Spritzer
 @export var out_splash_on_hop: bool = true              # auch beim kleinen Hüpfer mit geschlossenem Mund
+@export var splash_in_animations: Array[String] = [\"splash01\", \"splash02\"]
+@export var splash_out_animations: Array[String] = [\"out_splash01\", \"out_splash02\", \"out_splash03\", \"out_splash04\"]
 var tube_splash_pending: bool = false
 
 @export_group(\"Tube Swim\")
@@ -1249,7 +1251,7 @@ func _tube_physics(delta: float) -> void:
 				velocity.y = -tube_hop_velocity
 				tube_swim_restart = true
 				if out_splash_on_hop:
-					_spawn_liquid_splash([\"out_splash01\"], out_splash_offset)
+					_spawn_liquid_splash(splash_out_animations, out_splash_offset)
 		else:
 			velocity.y = -tube_swim_impulse
 			tube_swim_restart = true
@@ -1345,13 +1347,22 @@ func exit_tube() -> void:
 		if node is CollisionShape2D:
 			(node as CollisionShape2D).set_deferred(\"disabled\", true)
 	animated_sprite.material = null
-	z_index = tube_outside_z_index
 	
 	if collision_tube != null:
 		collision_tube.disabled = true
 	collision_standing.disabled = false
 	animated_sprite.offset = Vector2.ZERO
+	# Drehung sofort zurücksetzen, nicht erst über _align_sprite_to_floor() einlaufen lassen
+	animated_sprite.rotation = 0.0
 
+	# Die senkrechte Sprung-Animation sofort zeigen und die schrägen Anfangsframes überspringen
+	var exit_suffix: String = \"_mouth_open\" if Input.is_action_pressed(input_fire) else \"_mouth_closed\"
+	var exit_anim: String = \"jump_up\" + exit_suffix
+	if animated_sprite.sprite_frames.has_animation(exit_anim):
+		animated_sprite.play(exit_anim)
+		animated_sprite.frame = mini(tube_exit_start_frame, animated_sprite.sprite_frames.get_frame_count(exit_anim) - 1)
+		last_base_state = \"jump_up\"   # damit update_animation den Frame beim Mundwechsel übernimmt
+		
 	var held_dir: float = Input.get_axis(input_left, input_right)
 	tube_can_reenter = (held_dir == 0.0)   # nur ein senkrechter Sprung darf wieder ins Glas fallen
 
@@ -1360,7 +1371,7 @@ func exit_tube() -> void:
 		dir = -1.0 if tube_facing_left else 1.0
 	animated_sprite.flip_v = false
 	animated_sprite.flip_h = dir < 0.0
-	_spawn_liquid_splash([\"out_splash01\"], out_splash_offset)
+	_spawn_liquid_splash(splash_out_animations, out_splash_offset)
 	velocity = Vector2(0.0, tube_exit_velocity.y)
 	tube_exit_lock = true
 	AudioManager.play_sfx(\"jump\")
@@ -1461,7 +1472,7 @@ script = SubResource("GDScript_uwrxv")
 
 [node name="WhiteLittleMaggot" type="AnimatedSprite2D" parent="." unique_id=1246855360]
 sprite_frames = ExtResource("1_p0ndl")
-animation = &"bite_idle"
+animation = &"jump_up_mouth_open"
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1183608276]
 visible = false

@@ -4,19 +4,72 @@
 resource_name = "camera_follow"
 script/source = "extends Camera2D
 
-@export var target: Node2D            # Spieler 1 (maggot), primäres Ziel
-@export var target2: Node2D           # Spieler 2, zieht die Kamera mit
+@export var target: Node2D            # Master (Spieler 1), primäres Ziel
+@export var target2: Node2D           # Slave (Spieler 2), zieht die Kamera mit
 @export var edge_margin: float = 24.0 # Mindestabstand zum Bildrand, in Pixeln
 
+@export_group(\"Intro Zoom\")
+@export var intro_enabled: bool = false
+@export var intro_focus: Node2D                 # Marker in der Mitte des Reagenzglases
+@export var intro_zoom: float = 2.0             # Faktor relativ zum normalen Zoom
+@export var intro_transition_time: float = 1.0  # Dauer des Herauszoomens in Sekunden
+@export var intro_only_once: bool = true        # true: nach dem Ausstieg nie wieder hineinzoomen
 
-func _process(_delta: float) -> void:
+var _base_zoom: Vector2 = Vector2.ONE
+var _base_y: float = 0.0
+var _blend: float = 0.0   # 1 = Intro-Ansicht, 0 = normale Ansicht
+var _was_in_tube: bool = false
+var _intro_finished: bool = false
+
+
+func _ready() -> void:
+	_base_zoom = zoom
+	_base_y = global_position.y
+	if intro_enabled:
+		_blend = 1.0
+		zoom = _base_zoom * intro_zoom
+
+
+func _process(delta: float) -> void:
+	if target == null:
+		_find_missing_targets()
+
 	var primary: Node2D = _get_primary()
 	if primary == null:
 		return
 
-	var half_w: float = get_viewport_rect().size.x / zoom.x / 2.0
+	var normal_x: float = _compute_normal_x(primary)
+
+	if not intro_enabled:
+		global_position.x = normal_x   # wie bisher: nur X folgt
+		return
+
+	# --- Intro: gilt nur für den Master ---
+	var in_tube: bool = target != null and target.get(\"is_in_tube\") == true
+	var may_return: bool = target != null and target.get(\"tube_can_reenter\") == true
+	var holding: bool = in_tube or may_return   # noch im Glas oder könnte noch zurückfallen
+
+	if in_tube:
+		_was_in_tube = true
+	elif _was_in_tube and not may_return and intro_only_once:
+		_intro_finished = true
+
+	var want_intro: bool = holding and not _intro_finished
+	var goal: float = 1.0 if want_intro else 0.0
+	_blend = move_toward(_blend, goal, delta / maxf(intro_transition_time, 0.01))
+	var t: float = smoothstep(0.0, 1.0, _blend)
+
+	var focus_pos: Vector2 = intro_focus.global_position if intro_focus != null else primary.global_position
+	focus_pos -= offset   # so liegt der Fokus in der Bildmitte, trotz deines Kamera-Offsets
+
+	zoom = _base_zoom.lerp(_base_zoom * intro_zoom, t)
+	global_position = Vector2(normal_x, _base_y).lerp(focus_pos, t)
+
+
+func _compute_normal_x(primary: Node2D) -> float:
+	var half_w: float = get_viewport_rect().size.x / _base_zoom.x / 2.0
 	var px: float = primary.global_position.x
-	var cx: float = px   # Standard: Kamera folgt dem primären Spieler
+	var cx: float = px
 
 	var secondary: Node2D = _get_secondary(primary)
 	if secondary != null:
@@ -31,8 +84,18 @@ func _process(_delta: float) -> void:
 		var min_cx: float = px - offset.x - half_w + edge_margin
 		var max_cx: float = px - offset.x + half_w - edge_margin
 		cx = clampf(cx, min_cx, max_cx)
+	return cx
 
-	global_position.x = cx
+
+func _find_missing_targets() -> void:
+	for p in get_tree().get_nodes_in_group(\"players\"):
+		var node := p as Node2D
+		if node == null or node == target or node == target2:
+			continue
+		if target == null:
+			target = node
+		elif target2 == null:
+			target2 = node
 
 
 func _is_alive(node: Node2D) -> bool:
@@ -54,7 +117,7 @@ func _get_secondary(primary: Node2D) -> Node2D:
 	return other if _is_alive(other) else null
 "
 
-[node name="Camera2D" type="Camera2D" unique_id=1071256334 node_paths=PackedStringArray("target", "target2")]
+[node name="Camera2D" type="Camera2D" unique_id=1071256334]
 offset = Vector2(110, 15)
 zoom = Vector2(1.06, 1.06)
 limit_left = -219
@@ -68,5 +131,3 @@ drag_vertical_offset = -0.18
 drag_right_margin = 0.06
 drag_bottom_margin = 0.04
 script = SubResource("GDScript_ndxi2")
-target = NodePath("")
-target2 = NodePath("")
