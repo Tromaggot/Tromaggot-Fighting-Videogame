@@ -17,6 +17,10 @@
 [ext_resource type="SpriteFrames" uid="uid://uslft5jbjpvl" path="res://scenes/stages/stage_01/bobbie.pxo" id="12_glm78"]
 [ext_resource type="SpriteFrames" uid="uid://cdfe47k7r4vdq" path="res://scenes/stages/stage_01/lappen.pxo" id="15_f3hee"]
 [ext_resource type="SpriteFrames" uid="uid://xnh040qcyfjr" path="res://scenes/stages/stage_01/table_plate.pxo" id="16_5sga7"]
+[ext_resource type="Script" uid="uid://bbs6q3pcyuo2a" path="res://effects/ambient/ambient_sound_zone.gd" id="18_bihcg"]
+[ext_resource type="Script" uid="uid://bkq240mb8d4ph" path="res://effects/ambient/ambient_loop_zone.gd" id="19_w05od"]
+[ext_resource type="AudioStream" uid="uid://bfl50jx7gs2k" path="res://assets/audio/sfx/cooking01.wav" id="20_o8klb"]
+[ext_resource type="AudioStream" uid="uid://bcsq2ftqnr6h1" path="res://assets/audio/sfx/cooking02.wav" id="21_m27wc"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ci7t4"]
 shader = ExtResource("7_ci7t4")
@@ -65,6 +69,12 @@ radius = 14.866069
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_6eexj"]
 size = Vector2(16, 7)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_sfuwi"]
+size = Vector2(168, 175)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_y4mod"]
+size = Vector2(88, 198)
 
 [node name="stage01_labor" type="Node2D" unique_id=279775185]
 script = ExtResource("1_p57ef")
@@ -178,7 +188,7 @@ position = Vector2(199, 146)
 shape = SubResource("CircleShape2D_jwsq1")
 
 [node name="CollisionShape2D14" type="CollisionShape2D" parent="ground" unique_id=2078823831]
-position = Vector2(175, 153)
+position = Vector2(175, 155)
 shape = SubResource("CircleShape2D_fk34u")
 
 [node name="CollisionShape2D5" type="CollisionShape2D" parent="ground" unique_id=534213508]
@@ -279,5 +289,26 @@ position = Vector2(196.212, 133)
 scale = Vector2(1.1150466, 0.75)
 sprite_frames = ExtResource("16_5sga7")
 
+[node name="CookingZone" type="Area2D" parent="." unique_id=1993734885]
+script = ExtResource("19_w05od")
+streams = Array[AudioStream]([ExtResource("20_o8klb"), ExtResource("21_m27wc")])
+volume_db = -18.0
+fade_out_time = 0.4
+crossfade_time = 4.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="CookingZone" unique_id=1767048066]
+position = Vector2(314, 100.5)
+shape = SubResource("RectangleShape2D_sfuwi")
+
 [node name="TubeFocus" type="Marker2D" parent="." unique_id=659812808]
 position = Vector2(55, 69)
+
+[node name="BirdZone" type="Area2D" parent="." unique_id=1663361898]
+script = ExtResource("18_bihcg")
+interval_min = 4.0
+interval_max = 13.0
+volume_db = -12.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BirdZone" unique_id=421181577]
+position = Vector2(-9, 101)
+shape = SubResource("RectangleShape2D_y4mod")

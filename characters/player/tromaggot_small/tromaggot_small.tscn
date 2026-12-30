@@ -203,6 +203,20 @@ var tube_exit_lock: bool = false
 @export var splash_out_animations: Array[String] = [\"out_splash01\", \"out_splash02\", \"out_splash03\", \"out_splash04\"]
 var tube_splash_pending: bool = false
 
+@export_group(\"Liquid Sound\")
+@export var bubbling_interval_min: float = 0.8   # Pause zwischen zwei Blubber-Geräuschen
+@export var bubbling_interval_max: float = 2.2
+@export var bubbling_volume_db: float = -8.0
+@export var tube_swim_volume_db: float = -4.0
+@export var tube_water_volume_db: float = -10.0
+@export var blob_interval_min: float = 0.15   # Pause zwischen zwei platzenden Blasen
+@export var blob_interval_max: float = 0.7
+@export var blob_volume_db: float = -10.0
+
+var blob_timer: float = 0.0
+var bubbling_timer: float = 0.0
+var bubbling_player: AudioStreamPlayer = null
+
 @export_group(\"Tube Swim\")
 @export var tube_surface_offset_y: float = -60.0   # Flüssigkeitsoberfläche relativ zur Startposition (negativ = höher)
 @export var tube_swim_impulse: float = 90.0        # Aufwärtsschub pro Druck auf \"up\"
@@ -1224,6 +1238,19 @@ func _tube_physics(delta: float) -> void:
 		velocity.y = minf(velocity.y + tube_sink_gravity * delta, max_sink)
 	else:
 		velocity.y += gravity * delta
+	# der ist für den sound in der flüssigkeit
+	if in_liquid:
+		bubbling_timer -= delta
+		if bubbling_timer <= 0.0:
+			bubbling_timer = randf_range(bubbling_interval_min, bubbling_interval_max)
+			bubbling_player = AudioManager.play_sfx(\"bubbling\", 0.1, bubbling_volume_db)
+
+		blob_timer -= delta
+		if blob_timer <= 0.0:
+			blob_timer = randf_range(blob_interval_min, blob_interval_max)
+			AudioManager.play_sfx(\"blob\", 0.15, blob_volume_db)
+	else:
+		_stop_bubbling()
 
 	velocity.x = 0.0
 	animated_sprite.rotation = deg_to_rad(tube_rotation_degrees)
@@ -1250,16 +1277,19 @@ func _tube_physics(delta: float) -> void:
 			if global_position.y >= tube_surface_y - tube_hop_headroom:
 				velocity.y = -tube_hop_velocity
 				tube_swim_restart = true
+				AudioManager.play_sfx(\"water\", 0.08, tube_water_volume_db)
 				if out_splash_on_hop:
 					_spawn_liquid_splash(splash_out_animations, out_splash_offset)
 		else:
 			velocity.y = -tube_swim_impulse
 			tube_swim_restart = true
+			AudioManager.play_sfx(\"swim\", 0.08, tube_swim_volume_db)
 
 	move_and_slide()
 	if tube_splash_pending and global_position.y >= tube_surface_y:
 		tube_splash_pending = false
-		_spawn_liquid_splash([\"splash01\", \"splash02\"], liquid_splash_offset)
+		_spawn_liquid_splash(splash_in_animations, liquid_splash_offset)
+		AudioManager.play_sfx(\"splat\")
 	was_on_floor = is_on_floor()
 
 	var restart: bool = tube_swim_restart
@@ -1336,10 +1366,12 @@ func _finish_tube_turn() -> void:
 	tube_facing_left = tube_turn_to_left
 	_apply_tube_facing()
 
+
 func exit_tube() -> void:
 	if not is_in_tube:
 		return
 	is_in_tube = false
+	_stop_bubbling()
 	tube_splash_pending = false
 	tube_turning = false
 	# Der Glasboden gilt nur, solange der Wurm im Glas ist
@@ -1372,9 +1404,17 @@ func exit_tube() -> void:
 	animated_sprite.flip_v = false
 	animated_sprite.flip_h = dir < 0.0
 	_spawn_liquid_splash(splash_out_animations, out_splash_offset)
+	AudioManager.play_sfx(\"splat\")
 	velocity = Vector2(0.0, tube_exit_velocity.y)
 	tube_exit_lock = true
 	AudioManager.play_sfx(\"jump\")
+
+func _stop_bubbling() -> void:
+	if bubbling_player != null:
+		AudioManager.stop_sfx(bubbling_player, \"bubbling\")
+		bubbling_player = null
+	bubbling_timer = 0.0
+	blob_timer = 0.0
 
 func update_animation(direction: float, mouth_open: bool) -> void:
 	# Bite-Animation ist schon fertig, das Flag hängt aber noch: Biss beenden

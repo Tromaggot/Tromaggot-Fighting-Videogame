@@ -13,7 +13,10 @@ var sfx_volume_db: Dictionary = {
 	"bigjump": -10.0,
 	"death_pool": -10.0,
 	"deadbodyhit": -10.0,
-	"fall": -4.0
+	"fall": -4.0,
+	"splat": -12.0,
+	"bubbling": -10,
+	"blob": -10
 }
 
 # Name -> Liste von Varianten. Zufällig wird eine davon gewählt.
@@ -87,6 +90,40 @@ var sfx: Dictionary = {
 	],
 	"tail_pool": [
 		preload("res://assets/audio/sfx/little_white_tailpool_01.wav"),
+	],
+	"splat": [
+		preload("res://assets/audio/sfx/splat01.wav"),
+		preload("res://assets/audio/sfx/splat02.wav"),
+		preload("res://assets/audio/sfx/splat03.wav"),
+		preload("res://assets/audio/sfx/splat04.wav"),
+	],	
+	"bubbling": [
+		preload("res://assets/audio/sfx/bubbling01.wav"),
+		preload("res://assets/audio/sfx/bubbling02.wav"),
+	],
+	"swim": [
+		preload("res://assets/audio/sfx/swim01.wav"),
+		preload("res://assets/audio/sfx/swim02.wav"),
+		preload("res://assets/audio/sfx/swim03.wav"),
+	],
+	"water": [
+		preload("res://assets/audio/sfx/water01.wav"),
+		preload("res://assets/audio/sfx/water02.wav"),
+		preload("res://assets/audio/sfx/water03.wav"),
+	],
+	"blob": [
+		preload("res://assets/audio/sfx/blob01.wav"),
+		preload("res://assets/audio/sfx/blob02.wav"),
+		preload("res://assets/audio/sfx/blob03.wav"),
+		preload("res://assets/audio/sfx/blob04.wav"),
+		preload("res://assets/audio/sfx/blob05.wav"),
+		preload("res://assets/audio/sfx/blob06.wav"),
+		preload("res://assets/audio/sfx/blob07.wav"),
+	],
+	"bird": [
+		preload("res://assets/audio/sfx/bird01.wav"),
+		preload("res://assets/audio/sfx/bird02.wav"),
+		preload("res://assets/audio/sfx/bird03.wav"),
 	],
 }
 
