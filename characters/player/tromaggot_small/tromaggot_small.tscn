@@ -63,6 +63,11 @@ var hit_mouth_open: bool = false
 @export var input_down: String = \"down\"
 @export var input_fire: String = \"fire\"
 
+@export_group(\"Landing\")
+@export var landing_min_fall: float = 6.0     # unter dieser Fallhöhe (Pixel) gibt es gar keine Landeanimation
+@export var land_up_min_fall: float = 14.0    # ab dieser Fallhöhe kommt \"land_up\", darunter nur \"land\"
+
+var air_top_y: float = 0.0
 
 @export_group(\"Death Zone\")
 @export var death_y: float = 1000.0   # Y-Position, ab der ein Charakter als \"gefallen\" gilt
@@ -618,18 +623,26 @@ func _get_movement_state(direction: float) -> String:
 		return \"idle\"
 
 func _check_landing(direction: float) -> void:
+	# Höchsten Punkt in der Luft merken (kleinster Y-Wert)
+	if not is_on_floor():
+		if was_on_floor:
+			air_top_y = global_position.y
+		else:
+			air_top_y = minf(air_top_y, global_position.y)
+
 	# Gerade eben gelandet?
 	if is_on_floor() and not was_on_floor:
-		if was_falling_straight:
+		var fall_distance: float = global_position.y - air_top_y
+		if fall_distance >= landing_min_fall and (was_falling_straight or was_falling_sideways):
 			is_landing = true
-			landing_variant = \"up\"
-			# Senkrechte Landung mit offenem Mund: Aufprall-Sound
-			if Input.is_action_pressed(input_fire):
-				AudioManager.play_sfx(\"hitfloor\")
-		elif was_falling_sideways:
-			is_landing = true
-			landing_variant = \"side\"
-		is_biting = false # Landung hat Vorrang, falls beides gleichzeitig passiert
+			if was_falling_straight and fall_distance >= land_up_min_fall:
+				landing_variant = \"up\"
+				# Senkrechte Landung mit offenem Mund: Aufprall-Sound
+				if Input.is_action_pressed(input_fire):
+					AudioManager.play_sfx(\"hitfloor\")
+			else:
+				landing_variant = \"side\"
+			is_biting = false   # Landung hat Vorrang, falls beides gleichzeitig passiert
 
 	# Merken, ob wir gerade senkrecht (ohne Richtung) fallen
 	if not is_on_floor() and velocity.y >= 0:

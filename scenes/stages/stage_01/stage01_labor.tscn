@@ -21,6 +21,7 @@
 [ext_resource type="Script" uid="uid://bkq240mb8d4ph" path="res://effects/ambient/ambient_loop_zone.gd" id="19_w05od"]
 [ext_resource type="AudioStream" uid="uid://bfl50jx7gs2k" path="res://assets/audio/sfx/cooking01.wav" id="20_o8klb"]
 [ext_resource type="AudioStream" uid="uid://bcsq2ftqnr6h1" path="res://assets/audio/sfx/cooking02.wav" id="21_m27wc"]
+[ext_resource type="PackedScene" uid="uid://de6aipyt576bh" path="res://characters/enemies/enemy_01_hand/enemy_hand.tscn" id="22_o8klb"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ci7t4"]
 shader = ExtResource("7_ci7t4")
@@ -91,6 +92,7 @@ speed_scale = 1.255
 
 [node name="maggot" parent="." unique_id=863516334 instance=ExtResource("2_iywne")]
 position = Vector2(54, 112)
+fall_sound_drop = 150.0
 start_in_tube = true
 tube_exit_velocity = Vector2(50, -340)
 tube_wave_shader = ExtResource("4_nufek")
@@ -312,3 +314,17 @@ volume_db = -12.0
 [node name="CollisionShape2D" type="CollisionShape2D" parent="BirdZone" unique_id=421181577]
 position = Vector2(-9, 101)
 shape = SubResource("RectangleShape2D_y4mod")
+
+[node name="EnemyHand" parent="." unique_id=1575572253 node_paths=PackedStringArray("master", "trigger_marker") instance=ExtResource("22_o8klb")]
+z_index = 10
+position = Vector2(124, 29)
+master = NodePath("../maggot")
+trigger_marker = NodePath("../handTrigger")
+enter_duration = 5.0
+sound_volume_db = -16.065
+enter_sound_fade_start = 5.0
+enter_sound_fade_time = 18.0
+push_margin = -10.0
+
+[node name="handTrigger" type="Marker2D" parent="." unique_id=835652505]
+position = Vector2(246, 132)

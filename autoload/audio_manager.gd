@@ -125,6 +125,9 @@ var sfx: Dictionary = {
 		preload("res://assets/audio/sfx/bird02.wav"),
 		preload("res://assets/audio/sfx/bird03.wav"),
 	],
+	"hand_enter": [
+		preload("res://assets/audio/enemies/hand_enter.mp3"),
+	],
 }
 
 var _players: Array[AudioStreamPlayer] = []
@@ -193,3 +196,23 @@ func _get_free_player() -> AudioStreamPlayer:
 	var chosen: AudioStreamPlayer = _players[_next_player]
 	_next_player = (_next_player + 1) % _players.size()
 	return chosen
+
+func fade_out_sfx(player: AudioStreamPlayer, duration: float, delay: float = 0.0) -> void:
+	if player == null or not player.playing:
+		return
+	var original_stream: AudioStream = player.stream
+	var start_db: float = player.volume_db
+
+	var tween := create_tween()
+	if delay > 0.0:
+		tween.tween_interval(delay)
+	tween.tween_method(func(t: float) -> void:
+		# Player wurde inzwischen für einen anderen Sound benutzt: nichts mehr anfassen
+		if player.stream != original_stream or not player.playing:
+			return
+		player.volume_db = lerpf(start_db, -60.0, t),
+		0.0, 1.0, maxf(duration, 0.01))
+	tween.tween_callback(func() -> void:
+		if player.stream == original_stream and player.playing:
+			player.stop())
+			

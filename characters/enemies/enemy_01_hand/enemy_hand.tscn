@@ -1,0 +1,36 @@
+[gd_scene format=3 uid="uid://de6aipyt576bh"]
+
+[ext_resource type="SpriteFrames" uid="uid://cd7ngxgfx8ch6" path="res://characters/enemies/enemy_01_hand/sprites/endboss_hand.pxo" id="1_50k0e"]
+[ext_resource type="Script" uid="uid://dsdny8ksctkiq" path="res://characters/enemies/enemy_01_hand/enemy_hand.gd" id="1_gno5a"]
+[ext_resource type="Script" uid="uid://dg37s70ilbfww" path="res://characters/enemies/enemy_01_hand/hand_hitbox.gd" id="3_47ajg"]
+
+[node name="EnemyHand" type="Node2D" unique_id=1575572253]
+script = ExtResource("1_gno5a")
+
+[node name="sprite" type="AnimatedSprite2D" parent="." unique_id=1215626404]
+position = Vector2(191.5, 83.75)
+scale = Vector2(0.9198473, 0.92718446)
+sprite_frames = ExtResource("1_50k0e")
+animation = &"idle"
+autoplay = "idle"
+frame = 1
+speed_scale = 0.2
+
+[node name="HandBody" type="StaticBody2D" parent="." unique_id=977897181 node_paths=PackedStringArray("sprite")]
+script = ExtResource("3_47ajg")
+sprite = NodePath("../sprite")
+
+[node name="palm" type="CollisionPolygon2D" parent="HandBody" unique_id=152196245]
+polygon = PackedVector2Array(207, 86, 235, 89, 299, 69, 307, 116, 211, 112, 192, 99)
+
+[node name="finger_f1" type="CollisionPolygon2D" parent="HandBody" unique_id=1142903511]
+polygon = PackedVector2Array(99, 79, 126, 75, 161, 70, 201, 84, 240, 90, 220, 117, 204, 114, 183, 120, 153, 116, 124, 115, 121, 108, 131, 104, 144, 103, 171, 107, 174, 98, 142, 84, 96, 85, 87, 83, 93, 79)
+
+[node name="finger_f2" type="CollisionPolygon2D" parent="HandBody" unique_id=760996202]
+polygon = PackedVector2Array(168, 65, 200, 75, 242, 88, 212, 118, 165, 114, 133, 116, 126, 110, 135, 102, 152, 103, 171, 102, 181, 94, 158, 85, 140, 88, 118, 91, 97, 95, 89, 94, 87, 89, 96, 86, 106, 81, 114, 74, 138, 70)
+
+[node name="finger_f0" type="CollisionPolygon2D" parent="HandBody" unique_id=1992240220]
+polygon = PackedVector2Array(212, 87, 199, 84, 171, 78, 157, 77, 138, 81, 116, 87, 100, 91, 90, 93, 88, 99, 98, 98, 116, 95, 133, 92, 154, 95, 173, 103, 171, 110, 154, 111, 131, 114, 124, 121, 127, 127, 141, 126, 167, 124, 191, 123, 212, 113)
+
+[node name="finger_f3" type="CollisionPolygon2D" parent="HandBody" unique_id=202294233]
+polygon = PackedVector2Array(241, 86, 231, 84, 200, 75, 171, 65, 154, 69, 133, 70, 115, 76, 97, 81, 91, 86, 100, 85, 118, 83, 123, 84, 115, 91, 104, 99, 95, 107, 102, 110, 111, 105, 130, 92, 145, 85, 159, 84, 178, 92, 181, 100, 166, 102, 146, 102, 129, 105, 128, 113, 140, 116, 164, 115, 194, 119, 216, 117, 252, 84)
