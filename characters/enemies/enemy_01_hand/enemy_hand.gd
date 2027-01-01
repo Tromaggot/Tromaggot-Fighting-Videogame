@@ -38,7 +38,7 @@ func _ready() -> void:
 	visible = false
 	add_to_group("enemies")
 	if hand_body != null:
-		hand_body.set_deferred("monitorable", false)
+		hand_body.add_to_group("enemy_solid")
 
 
 func _process(delta: float) -> void:

@@ -316,8 +316,8 @@ position = Vector2(-9, 101)
 shape = SubResource("RectangleShape2D_y4mod")
 
 [node name="EnemyHand" parent="." unique_id=1575572253 node_paths=PackedStringArray("master", "trigger_marker") instance=ExtResource("22_o8klb")]
-z_index = 10
-position = Vector2(124, 29)
+z_index = 12
+position = Vector2(126, 34)
 master = NodePath("../maggot")
 trigger_marker = NodePath("../handTrigger")
 enter_duration = 5.0
